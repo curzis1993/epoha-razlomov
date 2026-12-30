@@ -10,7 +10,26 @@
 //   - любая другая строка — JSON-данные сохранения (чанки уже склеены, либо старый цельный сейв).
 
 export const CHUNK_SIZE = 3600; // запас под 4096 байт UTF-8 (кириллица = 2 байта на символ!)
-export const MAX_CHUNKS = 20;
+// 250 чанков × ~3.6 КБ ≈ до 900 КБ JSON — хватает на ростер из 15 прокачанных героев с запасом.
+// При лимите Telegram 1024 ключа на пользователя 250 ключей сейва + несколько ключей настроек укладываются безопасно.
+export const MAX_CHUNKS = 250;
+// Пакетная параллельная запись/чтение: быстрее на мобильной сети и не упирается в таймауты.
+const IO_BATCH_SIZE = 12;
+
+async function mapConcurrent(items, limit, worker) {
+  const results = new Array(items.length);
+  let next = 0;
+  async function runOne() {
+    while (next < items.length) {
+      const idx = next++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+  const runners = [];
+  for (let k = 0; k < Math.min(limit, items.length); k++) runners.push(runOne());
+  await Promise.all(runners);
+  return results;
+}
 
 // ВАЖНО: лимит Telegram 4096 БАЙТ, а не символов. Считаем байты UTF-8.
 export function utf8ByteLength(str) {
@@ -66,24 +85,26 @@ export async function saveChunked(cs, baseKey, valueStr) {
   if (valueStr == null) {
     // Явное удаление: сначала чистим чанки (чтобы не осталось «хвостов»), затем ставим маркер '0'.
     const prevKeys = await loadManifest(cs, cleanBase);
-    for (let i = 0; i < prevKeys; i++) await callStore(cs.removeItem.bind(cs), [`${cleanBase}_${i}`]);
+    const idxList = Array.from({ length: prevKeys }, (_, i) => i);
+    await mapConcurrent(idxList, IO_BATCH_SIZE, (i) => callStore(cs.removeItem.bind(cs), [`${cleanBase}_${i}`]));
     const r = await callStore(cs.setItem.bind(cs), [cleanBase, '0']);
     return { ok: r.ok, mode: r.ok ? 'cloud' : 'skipped' };
   }
   const chunks = splitUtf8Chunks(String(valueStr));
   if (chunks.length === 0) chunks.push('');
   if (chunks.length > MAX_CHUNKS) return { ok: false, mode: 'skipped', reason: 'save too large for CloudStorage' };
-  for (let i = 0; i < chunks.length; i++) {
-    const r = await callStore(cs.setItem.bind(cs), [`${cleanBase}_${i}`, chunks[i]]);
-    if (!r.ok) return { ok: false, mode: 'skipped', reason: r.error || 'write failed' };
-  }
+  const idxList = Array.from({ length: chunks.length }, (_, i) => i);
+  const writes = await mapConcurrent(idxList, IO_BATCH_SIZE, (i) => callStore(cs.setItem.bind(cs), [`${cleanBase}_${i}`, chunks[i]]));
+  const failed = writes.find((w) => !w.ok);
+  if (failed) return { ok: false, mode: 'skipped', reason: failed.error || 'write failed' };
   // Сначала записаны все чанки — только потом атомарный манифест (не остаётся битого полусейва).
   const prev = await loadManifest(cs, cleanBase);
   const manifest = JSON.stringify({ v: 1, n: chunks.length });
   const m = await callStore(cs.setItem.bind(cs), [cleanBase, manifest]);
-  // Удаляем старые лишние чанки (даже если запись манифеста не удалась, лишние хвосты не нужны при новом n,
-  // но на случай ошибки манифеста prev уже обновлён; оставляем порядок как в проверенном модуле).
-  for (let i = chunks.length; i < prev; i++) await callStore(cs.removeItem.bind(cs), [`${cleanBase}_${i}`]);
+  // Удаляем старые лишние чанки.
+  const tail = [];
+  for (let i = chunks.length; i < prev; i++) tail.push(i);
+  await mapConcurrent(tail, IO_BATCH_SIZE, (i) => callStore(cs.removeItem.bind(cs), [`${cleanBase}_${i}`]));
   return { ok: m.ok, mode: m.ok ? 'cloud' : 'skipped' };
 }
 
@@ -118,11 +139,10 @@ export async function loadChunked(cs, baseKey) {
   }
   const n = m.n;
   if (n <= 0 || n > MAX_CHUNKS) return null;
-  const parts = [];
-  for (let i = 0; i < n; i++) {
-    const r = await callStore(cs.getItem.bind(cs), [`${cleanBase}_${i}`]);
+  const idxList = Array.from({ length: n }, (_, i) => i);
+  const reads = await mapConcurrent(idxList, IO_BATCH_SIZE, (i) => callStore(cs.getItem.bind(cs), [`${cleanBase}_${i}`]));
+  for (const r of reads) {
     if (!r.ok || typeof r.value !== 'string') return null; // недочитали чанк — пусть вызывающий возьмёт localStorage
-    parts.push(r.value);
   }
-  return parts.join('');
+  return reads.map((r) => r.value).join('');
 }
