@@ -5,6 +5,8 @@ import {
     C_BRANCHES, SHAMAN_ALLOWED, CHAOS_ENEMIES, CHAOS_BOSSES,
     ITEMS, EQUIP_SLOTS, LOOT_TABLES, XP_REWARD, GOLD_REWARD,
     xpForLevel, REGIONS, QUESTS,
+    BATTLE_AP_COST, AP_POTION_DROP_CHANCE, GRADE_NAMES, MAX_ITEM_UPGRADE,
+    ENEMY_LEVEL_SCALE, XP_LEVEL_GROWTH, ELITE_XP_MULT,
 } from './data.js';
 
 export { QUESTS } from './data.js';
@@ -212,15 +214,20 @@ export function createCharacter(name, raceId, subId, classId, school = null) {
         questRegions: {},
         claimedQuests: [],
         guild: null,
+        item_upgrades: {},
     };
     char.hp = computeStats(char).hp;
     return char;
 }
 
 const ITEM_FIELD_TO_STAT = { atk: 'attack', def: 'defense' };
-const ITEM_NON_STAT_FIELDS = new Set(['id', 'name', 'slot', 'value', 'rarity', 'icon', 'heal', 'shield', 'mana']);
+const ITEM_NON_STAT_FIELDS = new Set([
+    'id', 'name', 'slot', 'value', 'rarity', 'grade', 'level', 'icon', 'desc',
+    'heal', 'shield', 'mana', 'ap_restore',
+]);
 
 export function computeStats(char) {
+    char = char || {};
     const level = Math.max(1, Number(char.level) || 1);
     const race = RACES[char.race_id] || RACES.human;
     const sub = race.subraces.find(s => s.id === char.subrace_id) || race.subraces[0];
@@ -287,19 +294,29 @@ export function computeStats(char) {
         if (t && t.kind === 'passive') applyMods(t.mods);
     }
 
+    const upgrades = char.item_upgrades || {};
     for (const itemId of Object.values(char.equipment || {})) {
         if (!itemId) continue;
         const item = ITEMS[itemId];
         if (!item) continue;
+        const u = Math.max(0, Math.floor(Number(upgrades[itemId]) || 0));
+        const flatMult = 1 + 0.10 * u;
+        const chanceMult = 1 + 0.05 * u;
         for (const [k, v] of Object.entries(item)) {
             if (ITEM_NON_STAT_FIELDS.has(k) || typeof v !== 'number') continue;
             const statKey = ITEM_FIELD_TO_STAT[k] || k;
-            s[statKey] = (typeof s[statKey] === 'number' ? s[statKey] : 0) + v;
+            let add = v;
+            // Округляем вклад каждой вещи отдельно — ровно так же, как в getItemView.statsText,
+            // чтобы сумма подписей в сумке всегда совпадала с приростом характеристик.
+            if (k === 'atk' || k === 'def' || k === 'spell_power' || k === 'hp') add = Math.round(v * flatMult);
+            else if (k === 'crit' || k === 'dodge') add = v * chanceMult;
+            s[statKey] = (typeof s[statKey] === 'number' ? s[statKey] : 0) + add;
         }
         if (item.mods) applyMods(item.mods);
     }
 
     s.defense += s.ally_defense || 0;
+    s.crit = Math.min(0.95, Math.max(0, s.crit));
     s.hp = Math.max(1, Math.round(s.hp));
     s.attack = Math.max(1, Math.round(s.attack));
     s.defense = Math.max(0, Math.round(s.defense));
@@ -380,18 +397,148 @@ export function unequipItem(char, slot) {
 
 export function usePotionOutOfCombat(char, itemId) {
     const item = ITEMS[itemId];
-    if (!item || item.slot !== 'consumable' || !(item.heal > 0)) {
+    if (!item || item.slot !== 'consumable' || (!(item.heal > 0) && !(item.ap_restore > 0))) {
         return { ok: false, reason: 'Это зелье нельзя выпить вне боя' };
     }
     if (!char.inventory || (char.inventory[itemId] || 0) < 1) {
         return { ok: false, reason: 'Зелья нет в сумке' };
     }
+
+    if (item.ap_restore > 0) {
+        const maxAp = char.max_ap || 100;
+        if ((char.ap || 0) >= maxAp) return { ok: false, reason: 'Очки действия уже полные' };
+        char.ap = Math.min(maxAp, (char.ap || 0) + item.ap_restore);
+        removeItemFromInventory(char, itemId, 1);
+        return { ok: true, reason: '' };
+    }
+
     const maxHp = computeStats(char).hp;
     if (char.hp >= maxHp) return { ok: false, reason: 'Здоровье уже полное' };
 
     char.hp = Math.min(maxHp, char.hp + item.heal);
     removeItemFromInventory(char, itemId, 1);
     return { ok: true, reason: '' };
+}
+
+// ---------- Прокачка и карточка предмета (грейды, уровень вещи, +1..+15) ----------
+
+function isOwnedItem(char, item) {
+    if (!char) return false;
+    const equipped = char.equipment && char.equipment[item.slot] === item.id;
+    const inBag = Boolean(char.inventory && (char.inventory[item.id] || 0) > 0);
+    return equipped || inBag;
+}
+
+export function getEnhanceInfo(char, itemId) {
+    const item = ITEMS[itemId];
+    if (!item) {
+        return { level: 0, maxLevel: MAX_ITEM_UPGRADE, cost: 0, canEnhance: false, ok: false, reason: 'Предмет не найден', itemLevel: 0 };
+    }
+    const rawPlus = char && char.item_upgrades ? char.item_upgrades[itemId] : 0;
+    const plus = char ? Math.max(0, Math.floor(Number(rawPlus) || 0)) : 0;
+    const maxLevel = MAX_ITEM_UPGRADE;
+    const itemLevel = item.level + plus;
+    const cost = plus >= maxLevel ? 0 : Math.max(8, Math.round((item.value || 20) * 0.5 * (plus + 1)));
+
+    const info = { level: plus, maxLevel, cost, canEnhance: false, ok: false, reason: '', itemLevel };
+    if (!char) {
+        info.reason = 'Сначала создайте героя';
+        return info;
+    }
+    if (!EQUIP_SLOTS.includes(item.slot)) {
+        info.reason = 'Этот предмет нельзя прокачать';
+        return info;
+    }
+    if (!isOwnedItem(char, item)) {
+        info.reason = 'Предмет у вас отсутствует';
+        return info;
+    }
+    if (plus >= maxLevel) {
+        info.cost = 0;
+        info.reason = `Достигнут максимум прокачки (+${maxLevel})`;
+        return info;
+    }
+    if ((char.gold || 0) < cost) {
+        info.reason = 'Недостаточно золота';
+        return info;
+    }
+    info.canEnhance = true;
+    info.ok = true;
+    return info;
+}
+
+export function enhanceItem(char, itemId) {
+    const info = getEnhanceInfo(char, itemId);
+    if (!info.canEnhance) {
+        return { ok: false, reason: info.reason, cost: info.cost, newLevel: info.level };
+    }
+    if (!char.item_upgrades || typeof char.item_upgrades !== 'object') char.item_upgrades = {};
+    const oldMaxHp = computeStats(char).hp;
+    char.gold -= info.cost;
+    char.item_upgrades[itemId] = info.level + 1;
+    const newMaxHp = computeStats(char).hp;
+    const maxHpDelta = newMaxHp - oldMaxHp;
+    char.hp = Math.min(Math.max(1, (char.hp || 1) + Math.max(0, maxHpDelta)), newMaxHp);
+    return { ok: true, reason: '', cost: info.cost, newLevel: info.level + 1 };
+}
+
+const STAT_SHORT_NAMES = {
+    atk: 'АТК',
+    def: 'ЗАЩ',
+    hp: 'HP',
+    spell_power: 'СИЛА ЗАКЛ',
+    magic_resist: 'сопр. магии',
+};
+
+export function getItemView(itemId, char = null) {
+    const base = ITEMS[itemId];
+    if (!base) return null;
+    const rawPlus = char && char.item_upgrades ? char.item_upgrades[itemId] : 0;
+    const plus = char ? Math.max(0, Math.floor(Number(rawPlus) || 0)) : 0;
+    const grade = GRADE_NAMES[base.grade] ? base.grade : 'common';
+
+    const parts = [];
+    if (base.slot === 'consumable') {
+        if (base.heal > 0) parts.push(`Лечит ${base.heal} HP`);
+        if (base.shield > 0) parts.push(`Щит +${base.shield}`);
+        if (base.ap_restore > 0) parts.push(`Восстанавливает +${base.ap_restore} ОД (пьётся вне боя)`);
+    } else {
+        for (const k of ['atk', 'def', 'hp', 'spell_power']) {
+            if (typeof base[k] === 'number' && base[k] !== 0) {
+                const val = Math.round(base[k] * (1 + 0.10 * plus));
+                parts.push(`+${val} ${STAT_SHORT_NAMES[k]}`);
+            }
+        }
+        for (const k of ['crit', 'dodge']) {
+            if (typeof base[k] === 'number' && base[k] !== 0) {
+                const pct = Math.round(base[k] * (1 + 0.05 * plus) * 1000) / 10;
+                parts.push(k === 'crit' ? `+${pct}% крит` : `+${pct}% укл`);
+            }
+        }
+        if (typeof base.magic_resist === 'number' && base.magic_resist !== 0) {
+            parts.push(`+${Math.round(base.magic_resist * 100)}% сопр. магии`);
+        }
+    }
+
+    return {
+        id: itemId,
+        name: plus > 0 ? `${base.name} +${plus}` : base.name,
+        baseName: base.name,
+        icon: base.icon,
+        slot: base.slot,
+        grade,
+        gradeName: GRADE_NAMES[grade] || GRADE_NAMES.common,
+        rarity: grade,
+        level: base.level + plus,
+        baseLevel: base.level,
+        plus,
+        value: base.value,
+        heal: base.heal || 0,
+        shield: base.shield || 0,
+        ap_restore: base.ap_restore || 0,
+        statsText: parts.join(', '),
+        upgrade: getEnhanceInfo(char, itemId),
+    };
 }
 
 // ---------- Магазин и крафт ----------
@@ -734,6 +881,7 @@ function makeEnemyIntent(battle, char) {
         return build({ type: 'attack', label: 'Атака соперника', baseMult: 1.0 });
     }
 
+    const dotScale = 1 + 0.10 * (((enemy.level || 1) - 1));
     switch (enemy.id) {
         case 'sorcerer':
             if (r < 0.35) {
@@ -745,7 +893,7 @@ function makeEnemyIntent(battle, char) {
             return build({ type: 'attack', label: 'Удар посохом', baseMult: 1.0 });
         case 'plaguebearer':
             if (r < 0.3) {
-                return build({ type: 'curse', label: 'Чумной тесак (яд)', baseMult: 0.85, dotDamage: 4, dotDuration: 2 });
+                return build({ type: 'curse', label: 'Чумной тесак (яд)', baseMult: 0.85, dotDamage: Math.max(4, Math.round(4 * dotScale)), dotDuration: 2 });
             }
             return build({ type: 'attack', label: 'Удар тесаком', baseMult: 1.0 });
         case 'berserker':
@@ -778,7 +926,7 @@ function makeEnemyIntent(battle, char) {
             if (round % 3 === 2 || r < 0.25) {
                 return build({
                     type: 'curse', label: 'Ядовитые испарения (магия и яд)', baseMult: 0.55,
-                    magic: true, useSpellPower: false, dotDamage: 8, dotDuration: 3, causeSlow: true, school: 'dark',
+                    magic: true, useSpellPower: false, dotDamage: Math.max(8, Math.round(8 * dotScale)), dotDuration: 3, causeSlow: true, school: 'dark',
                 });
             }
             return build({ type: 'attack', label: 'Тесак Нечистого', baseMult: 1.05 });
@@ -843,7 +991,36 @@ function buildBattleObject(char, enemyCopy, kind) {
     return battle;
 }
 
-export function startBattle(char, enemyId, kind = 'mob') {
+export function getBattleApCost(kind) {
+    return Object.prototype.hasOwnProperty.call(BATTLE_AP_COST, kind) ? BATTLE_AP_COST[kind] : BATTLE_AP_COST.mob;
+}
+
+export function canStartBattle(char, kind = 'mob') {
+    const cost = getBattleApCost(kind);
+    if (!char) return { ok: false, reason: 'Сначала создайте героя', cost };
+    const ap = Number(char.ap) || 0;
+    if (ap < cost) {
+        return { ok: false, reason: `Недостаточно ОД (нужно ${cost}, сейчас ${char.ap})`, cost };
+    }
+    const mobKind = kind === 'mob' || kind === 'elite' || kind === 'boss' || !BATTLE_AP_COST[kind];
+    if (mobKind && REGIONS[char.region_id]?.safe) {
+        return { ok: false, reason: 'В безопасном городе нет врагов — отправляйтесь в соседний регион', cost };
+    }
+    return { ok: true, reason: '', cost };
+}
+
+function normalizeEnemyLevel(enemyLevel, char) {
+    const def = Math.min(MAX_LEVEL, Math.max(1, Math.round(Number(char?.level) || 1)));
+    if (enemyLevel == null) return def;
+    const n = Number(enemyLevel);
+    if (!Number.isFinite(n)) return def;
+    return Math.min(MAX_LEVEL, Math.max(1, Math.round(n)));
+}
+
+export function startBattle(char, enemyId, kind = 'mob', enemyLevel = null) {
+    const apCheck = canStartBattle(char, kind);
+    if (!apCheck.ok) throw new Error(apCheck.reason);
+
     if (!enemyId) {
         const reg = REGIONS[char.region_id];
         const pool = reg && reg.enemies.length ? reg.enemies : CHAOS_ENEMIES.map(e => e.id);
@@ -860,20 +1037,37 @@ export function startBattle(char, enemyId, kind = 'mob') {
     if (!template) throw new Error(`Враг '${enemyId}' не найден`);
     if (CHAOS_BOSSES.some(b => b.id === template.id)) effectiveKind = 'boss';
 
-    const scale = effectiveKind === 'elite' ? 1.35 : 1;
-    const hp = Math.round(template.hp * scale);
+    const level = normalizeEnemyLevel(enemyLevel, char);
+    const lvK = level - 1;
+    const isBossTemplate = effectiveKind === 'boss';
+    const kHp = isBossTemplate ? ENEMY_LEVEL_SCALE.bossHp : ENEMY_LEVEL_SCALE.hp;
+    const kAtk = isBossTemplate ? ENEMY_LEVEL_SCALE.bossAttack : ENEMY_LEVEL_SCALE.attack;
+    const kDef = isBossTemplate ? ENEMY_LEVEL_SCALE.bossDefense : ENEMY_LEVEL_SCALE.defense;
+    const eliteHpMult = effectiveKind === 'elite' ? ENEMY_LEVEL_SCALE.eliteHp : 1;
+    const eliteAtkMult = effectiveKind === 'elite' ? ENEMY_LEVEL_SCALE.eliteAtk : 1;
+    const hpMult = ENEMY_LEVEL_SCALE.hpBase * (1 + kHp * lvK) * eliteHpMult;
+    const atkMult = ENEMY_LEVEL_SCALE.atkBase * (1 + kAtk * lvK) * eliteAtkMult;
+    const defMult = ENEMY_LEVEL_SCALE.defBase * (1 + kDef * lvK) * eliteAtkMult;
+
+    const hp = Math.round(template.hp * hpMult);
     const enemyCopy = {
         ...template,
+        level,
         hp,
         maxHp: hp,
-        attack: Math.round(template.attack * scale),
-        defense: Math.round((template.defense || 0) * scale),
+        attack: Math.round(template.attack * atkMult),
+        defense: Math.round((template.defense || 0) * defMult),
         tier: effectiveKind === 'boss' ? 'boss' : (effectiveKind === 'elite' ? 'elite' : 'mob'),
         dodge: template.id === 'daemonette' ? 0.06 : (template.id === 'slaanesh' ? 0.12 : 0),
     };
-    if (enemyCopy.spell_power) enemyCopy.spell_power = Math.round(enemyCopy.spell_power * scale);
+    if (enemyCopy.spell_power) enemyCopy.spell_power = Math.round(template.spell_power * atkMult);
 
-    return buildBattleObject(char, enemyCopy, effectiveKind);
+    // ОД списывается ровно один раз при старте боя (performTurn ОД не тратит).
+    char.ap -= apCheck.cost;
+    const battle = buildBattleObject(char, enemyCopy, effectiveKind);
+    battle.enemyLevel = level;
+    battle.apCost = apCheck.cost;
+    return battle;
 }
 
 const ARENA_PRESETS = [
@@ -895,10 +1089,15 @@ const ARENA_PRESETS = [
     ['Грумхар Дикий Тотем', 'greenskin', 'wild_ork', 'shaman', null],
 ];
 
-export function startArenaBattle(char) {
+export function startArenaBattle(char, enemyLevel = null) {
+    const apCheck = canStartBattle(char, 'pvp');
+    if (!apCheck.ok) throw new Error(apCheck.reason);
+
     const validPresets = ARENA_PRESETS.filter(p => validateCharacter(p[1], p[2], p[3], p[4]).length === 0);
     const preset = validPresets[Math.floor(rand() * validPresets.length)] || ARENA_PRESETS[0];
-    const level = Math.min(MAX_LEVEL, Math.max(1, (char.level || 1) + randInt(-1, 1)));
+    const level = enemyLevel == null
+        ? Math.min(MAX_LEVEL, Math.max(1, Math.round(char.level || 1)))
+        : normalizeEnemyLevel(enemyLevel, char);
     const rival = createCharacter(preset[0], preset[1], preset[2], preset[3], preset[4]);
     rival.level = level;
 
@@ -958,7 +1157,11 @@ export function startArenaBattle(char) {
             name: rival.name,
         },
     };
-    return buildBattleObject(char, enemyCopy, 'pvp');
+    char.ap -= apCheck.cost;
+    const battle = buildBattleObject(char, enemyCopy, 'pvp');
+    battle.enemyLevel = level;
+    battle.apCost = apCheck.cost;
+    return battle;
 }
 
 // ---------- Действия игрока (кнопки UI) ----------
@@ -993,7 +1196,7 @@ export function getPlayerActions(char, battle) {
         if (potionsShown >= 3) break;
         const item = ITEMS[itemId];
         if (!item || item.slot !== 'consumable' || qty <= 0) continue;
-        if (!(item.heal > 0) && !(item.shield > 0)) continue;
+        if (item.ap_restore != null || (!(item.heal > 0) && !(item.shield > 0))) continue;
         actions.push({
             key: 'potion', id: itemId, label: `${item.name} ×${qty}`, kind: 'potion',
             cooldown: 0, enabled: canAct, reason: canAct ? '' : blockedReason,
@@ -1036,8 +1239,8 @@ function validatePlayerAction(char, battle, key, id) {
     }
     if (key === 'potion') {
         const item = ITEMS[id];
-        if (!item || item.slot !== 'consumable' || (!(item.heal > 0) && !(item.shield > 0))) {
-            return { ok: false, reason: 'Такого зелья нет в сумке' };
+        if (!item || item.slot !== 'consumable' || item.ap_restore != null || (!(item.heal > 0) && !(item.shield > 0))) {
+            return { ok: false, reason: 'Это зелье нельзя выпить в бою' };
         }
         if (!char.inventory || (char.inventory[id] || 0) < 1) {
             return { ok: false, reason: 'Зелья больше нет в сумке' };
@@ -1524,6 +1727,35 @@ function syncPlayerHpFromBattle(char, battle) {
     char.hp = Math.max(1, Math.round(battle.playerHp));
 }
 
+// Взвешенный бросок грейда дополнительной добычи: чем выше уровень врага и ранг, тем выше шанс редкого грейда.
+function rollLootGrade(enemyLevel, kind) {
+    const L = Math.max(1, Number(enemyLevel) || 1);
+    const rankMult = kind === 'boss' ? 2.0 : (kind === 'elite' ? 1.3 : 1.0);
+    const w = [
+        Math.max(0.05, 0.55 - 0.006 * L) / rankMult,
+        0.25,
+        (0.12 + 0.004 * L) * rankMult,
+        (0.05 + 0.003 * L) * rankMult,
+        Math.min(0.12, 0.006 + 0.0012 * L) * rankMult,
+    ];
+    const order = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+    const total = w.reduce((a, b) => a + b, 0);
+    let r = rand() * total;
+    for (let i = 0; i < order.length; i++) {
+        r -= w[i];
+        if (r <= 0) return order[i];
+    }
+    return 'common';
+}
+
+function pickGearByLevel(grade, enemyLevel) {
+    const all = Object.values(ITEMS).filter(it => EQUIP_SLOTS.includes(it.slot) && it.grade === grade);
+    if (!all.length) return null;
+    const near = all.filter(it => it.level <= enemyLevel + 6 && it.level >= Math.max(1, enemyLevel - 15));
+    const pool = near.length ? near : all;
+    return pool[Math.floor(rand() * pool.length)];
+}
+
 function finishWon(char, battle, events) {
     battle.status = 'won';
     battle.enemyHp = Math.max(0, battle.enemyHp);
@@ -1532,8 +1764,16 @@ function finishWon(char, battle, events) {
     syncPlayerHpFromBattle(char, battle);
 
     const enemyId = battle.enemy.id;
+    const enemyLevel = battle.enemyLevel ?? battle.enemy.level ?? 1;
+    const apCost = battle.apCost ?? 0;
+    // Разница уровней считается по уровню героя НА МОМЕНТ ПОБЕДЫ (до grantXp).
+    const d = (char.level || 1) - enemyLevel;
+
+    let baseXp = 0;
     let xp = 0;
     let gold = 0;
+    let xpBonusPct = 0;
+    let xpNote = '';
     const loot = [];
     const lootNames = [];
     let ratingDelta;
@@ -1542,17 +1782,19 @@ function finishWon(char, battle, events) {
         char.pvp_wins = (char.pvp_wins || 0) + 1;
         char.pvp_rating = (char.pvp_rating || 1000) + 25;
         ratingDelta = 25;
-        xp = 40;
-        gold = 20;
+        baseXp = Math.max(1, Math.round(28 * (1 + 0.12 * (enemyLevel - 1))));
+        gold = Math.max(1, Math.round(20 * (1 + 0.08 * (enemyLevel - 1))));
     } else {
         const bossDef = CHAOS_BOSSES.find(b => b.id === enemyId);
         const isBoss = battle.kind === 'boss' || battle.enemy.tier === 'boss' || !!bossDef;
-        xp = isBoss ? (bossDef?.xp_reward || XP_REWARD[enemyId] || 250) : (XP_REWARD[enemyId] || 30);
-        gold = isBoss ? (bossDef?.gold_reward || GOLD_REWARD[enemyId] || 180) : (GOLD_REWARD[enemyId] || 15);
-        if (battle.kind === 'elite') {
-            xp = Math.round(xp * 1.5);
-            gold *= 2;
-        }
+        const rawBase = isBoss ? (bossDef?.xp_reward || XP_REWARD[enemyId] || 150) : (XP_REWARD[enemyId] || 20);
+        let scaledXp = rawBase * (1 + XP_LEVEL_GROWTH * (enemyLevel - 1));
+        if (battle.kind === 'elite') scaledXp *= ELITE_XP_MULT;
+        baseXp = Math.max(1, Math.round(scaledXp));
+
+        const goldBase = isBoss ? (bossDef?.gold_reward || GOLD_REWARD[enemyId] || 180) : (GOLD_REWARD[enemyId] || 15);
+        gold = Math.max(1, Math.round(goldBase * (1 + 0.08 * (enemyLevel - 1))));
+        if (battle.kind === 'elite') gold *= 2;
 
         char.kills = (char.kills || 0) + 1;
         char.totalKills = (char.totalKills || 0) + 1;
@@ -1569,6 +1811,16 @@ function finishWon(char, battle, events) {
                 lootNames.push(ITEMS[itemId].name);
             }
         }
+        // Дополнительный шанс на предмет экипировки по грейду (растёт от уровня и ранга врага)
+        const gearChance = isBoss ? 0.35 : (battle.kind === 'elite' ? 0.28 : 0.18);
+        if (rand() < gearChance) {
+            const gear = pickGearByLevel(rollLootGrade(enemyLevel, battle.kind), enemyLevel);
+            if (gear) {
+                addItemToInventory(char, gear.id, 1);
+                loot.push(gear.id);
+                lootNames.push(gear.name);
+            }
+        }
         const stAfterMods = computeStats(char);
         if (stAfterMods.see_secrets && rand() < 0.5) {
             gold += 15; // скрытый тайник за проходом
@@ -1576,20 +1828,50 @@ function finishWon(char, battle, events) {
         }
     }
 
-    const g = grantXp(char, xp);
-    const levelsUp = g.levelsUp;
+    // Независимый бросок эликсира бодрости (ОД). Средний возврат моба 0.15*20 = 3 ОД < 5 ОД траты — вечного двигателя нет.
+    const apDropChance = AP_POTION_DROP_CHANCE[battle.kind] || 0;
+    if (apDropChance > 0 && rand() < apDropChance && !loot.includes('ap_potion')) {
+        addItemToInventory(char, 'ap_potion', 1);
+        loot.push('ap_potion');
+        lootNames.push(ITEMS.ap_potion.name);
+    }
+
+    let levelsUp = 0;
+    if (d >= 5) {
+        // Враг слабее на 5+ уровней: опыт и уровень героя НЕ меняются, золото/лут/киллы уже начислены.
+        xp = 0;
+        levelsUp = 0;
+        xpBonusPct = 0;
+        xpNote = 'Противник ниже на 5+ уровней — опыт не начисляется';
+    } else if (d <= -5) {
+        const bonusFrac = 0.10 + rand() * 0.10; // строго [0.10, 0.20) через seeded RNG
+        xp = Math.round(baseXp * (1 + bonusFrac));
+        xpBonusPct = Math.round(bonusFrac * 100);
+        xpNote = 'Бонус за сильного противника';
+        levelsUp = grantXp(char, xp).levelsUp;
+    } else {
+        xp = baseXp;
+        levelsUp = grantXp(char, xp).levelsUp;
+    }
+
     char.gold = (char.gold || 0) + gold;
     battle.playerMaxHp = computeStats(char).hp;
     battle.playerHp = char.hp;
 
-    const parts = [`Победа! +${xp} опыта, +${gold} золота`];
+    let xpPart;
+    if (d >= 5) xpPart = `+0 опыта (противник ниже на 5+ уровней — опыт не получен из-за разницы уровней)`;
+    else if (d <= -5) xpPart = `+${xp} опыта (бонус +${xpBonusPct}% за сильного противника)`;
+    else xpPart = `+${xp} опыта`;
+
+    const parts = [`Победа! ${xpPart}, +${gold} золота`];
     if (battle.kind === 'pvp' && ratingDelta !== undefined) parts.push(`рейтинг +${ratingDelta}`);
     if (levelsUp > 0) parts.push(`новый уровень: ${char.level}!`);
     if (lootNames.length) parts.push(`добыча: ${lootNames.join(', ')}`);
     if (battle.stolenGold > 0) parts.push(`украдено за бой: ${battle.stolenGold} золота`);
 
     battle.rewards = {
-        result: 'won', xp, gold, levelsUp, loot, lootNames,
+        result: 'won', xp, baseXp, xpBonusPct, xpNote, gold, levelsUp, loot, lootNames,
+        apCost, enemyLevel,
         ...(ratingDelta !== undefined ? { ratingDelta } : {}),
         summary: parts.join(', '),
     };
@@ -1611,7 +1893,8 @@ function finishLost(char, battle, events) {
         char.gold = (char.gold || 0) - penalty;
     }
     battle.rewards = {
-        result: 'lost', xp: 0, gold: -penalty, levelsUp: 0, loot: [], lootNames: [],
+        result: 'lost', xp: 0, baseXp: 0, xpBonusPct: 0, xpNote: '', gold: -penalty, levelsUp: 0, loot: [], lootNames: [],
+        apCost: battle.apCost ?? 0, enemyLevel: battle.enemyLevel ?? 1,
         ...(ratingDelta !== undefined ? { ratingDelta } : {}),
         summary: battle.kind === 'pvp'
             ? `Поражение в дуэли. Рейтинг ${ratingDelta} (теперь ${char.pvp_rating}). Здоровье: 1 HP — выпейте зелье или отдохните.`
@@ -1625,7 +1908,8 @@ function finishFled(char, battle, events) {
     battle.status = 'fled';
     syncPlayerHpFromBattle(char, battle);
     battle.rewards = {
-        result: 'fled', xp: 0, gold: 0, levelsUp: 0, loot: [], lootNames: [],
+        result: 'fled', xp: 0, baseXp: 0, xpBonusPct: 0, xpNote: '', gold: 0, levelsUp: 0, loot: [], lootNames: [],
+        apCost: battle.apCost ?? 0, enemyLevel: battle.enemyLevel ?? 1,
         summary: `Вы отступили из боя с ${battle.enemy.name}. Здоровье (${char.hp} HP) и золото сохранены.`,
     };
     logLine(battle, battle.rewards.summary);
