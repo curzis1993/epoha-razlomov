@@ -206,6 +206,8 @@ function makeStaff(T, mats, opts = {}) {
   const color = opts.color ?? 0xff6a1a;
   const glow = makeMat(T, mats._list, { color, emissive: color, emissiveIntensity: 1.8, roughness: 0.3 });
   const w = group(T, null);
+  w.name = kind === 'shaman' ? 'totemStaff' : (kind === 'chaos' || kind === 'tzinch' ? 'chaosStaff' : 'mageStaff');
+  w.userData.kind = kind === 'shaman' ? 'totem_staff' : 'mage_staff';
   const woodMat = kind === 'chaos' || kind === 'tzinch' ? mats.blackIron : mats.darkWood;
   mesh(T, w, G.cyl(T, 0.026, 0.036, 1.72, 7), woodMat, 0, 0.23, 0);
   mesh(T, w, G.cyl(T, 0.04, 0.04, 0.12, 7), mats.goldDark, 0, 0.72, 0);
@@ -226,7 +228,11 @@ function makeStaff(T, mats, opts = {}) {
       f.rotation.z = Math.PI + i * 0.28;
       f.scale.z = 0.35;
     }
-    mesh(T, w, G.ico(T, 0.065, 0), glow, 0, 1.36, 0, false);
+    const spiritGem = mesh(T, w, G.oct(T, 0.058), glow, 0, 1.13, 0.115, false);
+    spiritGem.name = 'totemGem';
+    spiritGem.scale.set(0.85, 1.2, 0.65);
+    segBetween(T, w, mats.bone, [-0.05, 1.02, 0.11], [-0.035, 1.17, 0.12], 0.014, 0.009);
+    segBetween(T, w, mats.bone, [0.05, 1.02, 0.11], [0.035, 1.17, 0.12], 0.014, 0.009);
   } else if (kind === 'chaos' || kind === 'tzinch') {
     const gold = kind === 'tzinch' ? mats.gold : mats.goldDark;
     mesh(T, w, G.torus(T, 0.16, 0.025, 6, 16), gold, 0, 1.1, 0);
@@ -250,12 +256,156 @@ function makeStaff(T, mats, opts = {}) {
     color, transparent: true, opacity: 0.22, blending: T.AdditiveBlending, depthWrite: false,
   });
   mats._list.push(haloMat);
-  mesh(T, w, G.sph(T, 0.21, 8, 6), haloMat, 0, 1.12, 0, false);
+  mesh(T, w, G.sph(T, kind === 'shaman' ? 0.15 : 0.21, 8, 6), haloMat, 0, 1.12, kind === 'shaman' ? 0.09 : 0, false);
   w.userData.orbMat = glow;
   return w;
 }
 
 function goldTipMat(mats) { return mats.gold; }
+
+// Тяжёлый кованый рунический молот гномов (квадратная голова, золотые вставки, руны)
+function makeRuneHammer(T, mats, opts = {}) {
+  const s = opts.scale ?? 1;
+  const w = group(T, null);
+  w.name = 'runeHammer';
+  w.userData.kind = 'rune_hammer';
+  mesh(T, w, G.cyl(T, 0.032 * s, 0.038 * s, 1.18 * s, 7), mats.darkWood, 0, 0.17 * s, 0);
+  mesh(T, w, G.oct(T, 0.062 * s), mats.goldDark, 0, -0.44 * s, 0);
+  mesh(T, w, G.cyl(T, 0.044 * s, 0.044 * s, 0.07 * s, 7), mats.gold, 0, 0.02 * s, 0);
+  mesh(T, w, G.cyl(T, 0.046 * s, 0.046 * s, 0.08 * s, 7), mats.gold, 0, 0.58 * s, 0);
+  // Кованая квадратная голова с бронзовыми обручами
+  mesh(T, w, G.box(T, 0.48 * s, 0.25 * s, 0.25 * s), mats.steelDark, 0, 0.74 * s, 0);
+  mesh(T, w, G.box(T, 0.055 * s, 0.28 * s, 0.28 * s), mats.gold, -0.16 * s, 0.74 * s, 0);
+  mesh(T, w, G.box(T, 0.055 * s, 0.28 * s, 0.28 * s), mats.gold, 0.16 * s, 0.74 * s, 0);
+  for (const dir of [-1, 1]) {
+    mesh(T, w, G.box(T, 0.03 * s, 0.29 * s, 0.29 * s), mats.steel, dir * 0.245 * s, 0.74 * s, 0);
+    mesh(T, w, G.box(T, 0.02 * s, 0.12 * s, 0.06 * s), mats.rune, dir * 0.263 * s, 0.74 * s, 0, false);
+  }
+  // Рунные знаки на фронтальной грани головы
+  mesh(T, w, G.box(T, 0.05 * s, 0.15 * s, 0.02 * s), mats.rune, 0, 0.74 * s, 0.13 * s, false);
+  mesh(T, w, G.box(T, 0.14 * s, 0.04 * s, 0.02 * s), mats.rune, 0, 0.79 * s, 0.13 * s, false);
+  mesh(T, w, G.cone(T, 0.055 * s, 0.18 * s, 4), mats.steelBright, 0, 0.95 * s, 0);
+  return w;
+}
+
+// Посох живой ветви для лесного эльфа-шамана:
+// изогнутый ствол из 6 сегментов, боковые ветви и побеги, 12 листьев,
+// плетёная лоза на рукояти и светящийся изумрудно-янтарный кристалл в развилке (без клетки).
+// Хват в (0,0,0); кристалл ровно в (0, 1.12, 0), чтобы muzzle в world3d совпадал с камнем.
+export function buildBranchStaff(T, mats, opts = {}) {
+  const pal = {
+    bark: 0x5e3f26, barkDark: 0x3f2a19, vine: 0x7a5a32,
+    leafA: 0x58b83f, leafB: 0x358f32, leafC: 0x86d457,
+    gem: 0x46f292, gemGlow: 0x2cf07d, ...opts,
+  };
+  const w = group(T, null);
+  w.name = 'branchStaff';
+  w.userData.kind = 'branch_staff';
+
+  const barkMat = makeMat(T, mats._list, { color: pal.bark, roughness: 0.92 });
+  const barkDarkMat = makeMat(T, mats._list, { color: pal.barkDark, roughness: 0.94 });
+  const vineMat = makeMat(T, mats._list, { color: pal.vine, roughness: 0.88 });
+  const leafMats = [
+    makeMat(T, mats._list, { color: pal.leafA, roughness: 0.7, side: T.DoubleSide, emissive: 0x143b0c, emissiveIntensity: 0.35 }),
+    makeMat(T, mats._list, { color: pal.leafB, roughness: 0.72, side: T.DoubleSide, emissive: 0x0d2f09, emissiveIntensity: 0.35 }),
+    makeMat(T, mats._list, { color: pal.leafC, roughness: 0.68, side: T.DoubleSide, emissive: 0x1c4c10, emissiveIntensity: 0.35 }),
+  ];
+
+  const branch = (a, b, rA, rB, mat, name) => {
+    const m = segBetween(T, w, mat, a, b, rA, rB, 6);
+    m.name = name;
+    m.userData.isBranch = true;
+    return m;
+  };
+
+  // 6 сегментов изогнутого ствола — проходит точно через точку хвата (0,0,0)
+  const trunkPts = [
+    [0.02, -0.64, -0.01], [-0.025, -0.34, 0.018], [0, 0, 0],
+    [-0.022, 0.34, -0.012], [0.024, 0.66, 0.012], [-0.008, 0.92, -0.006], [0, 1.04, 0],
+  ];
+  for (let i = 0; i < trunkPts.length - 1; i++) {
+    const r0 = 0.043 - i * 0.0032, r1 = 0.043 - (i + 1) * 0.0032;
+    branch(trunkPts[i], trunkPts[i + 1], r0, r1, barkMat, `trunkSeg${i}`);
+  }
+
+  // Плетёные прутья у рукояти (обручи-витки лозы вокруг ствола)
+  for (let i = 0; i < 4; i++) {
+    const y = -0.18 + i * 0.055;
+    const ring = mesh(T, w, G.torus(T, 0.045, 0.011, 5, 12), vineMat, (i % 2 ? -0.008 : 0.008), y, 0);
+    ring.name = `vineWrap${i}`;
+    ring.rotation.x = Math.PI / 2 + (i % 2 ? 0.16 : -0.14);
+    ring.rotation.y = i * 0.5;
+  }
+  branch([-0.03, -0.2, 0.03], [0.03, -0.02, -0.03], 0.012, 0.011, vineMat, 'vineBraidA');
+  branch([0.03, -0.19, 0.03], [-0.03, -0.03, -0.03], 0.012, 0.011, vineMat, 'vineBraidB');
+
+  // 7 боковых ветвей с разветвлёнными побегами второго порядка
+  const branchSpecs = [
+    { from: [-0.02, 0.58, 0], mid: [-0.19, 0.76, 0.09], tip: [-0.31, 0.98, 0.16] },
+    { from: [0.02, 0.63, 0.01], mid: [0.2, 0.8, -0.06], tip: [0.33, 1.02, -0.1] },
+    { from: [0, 0.7, 0.01], mid: [-0.1, 0.9, 0.2], tip: [-0.16, 1.12, 0.31] },
+    { from: [0.01, 0.74, -0.01], mid: [0.12, 0.94, -0.19], tip: [0.2, 1.15, -0.3] },
+    { from: [-0.01, 0.8, 0], mid: [-0.23, 0.96, -0.1], tip: [-0.34, 1.15, -0.17] },
+    { from: [0.01, 0.85, 0], mid: [0.24, 1.0, 0.12], tip: [0.35, 1.2, 0.2] },
+    { from: [-0.005, 0.9, 0], mid: [-0.07, 1.07, 0.06], tip: [-0.12, 1.24, 0.1] },
+  ];
+  branchSpecs.forEach((b, i) => {
+    branch(b.from, b.mid, 0.021, 0.015, barkMat, `branch${i}`);
+    branch(b.mid, b.tip, 0.015, 0.008, barkDarkMat, `branchTwig${i}`);
+  });
+
+  // Две живые дуги-развилки, обнимающие кристалл (без металла)
+  branch([0, 0.98, 0], [-0.125, 1.1, 0.008], 0.018, 0.013, barkMat, 'forkLeftLow');
+  branch([-0.125, 1.1, 0.008], [-0.088, 1.26, 0.002], 0.013, 0.006, barkMat, 'forkLeftTop');
+  branch([0, 0.98, 0], [0.125, 1.1, -0.008], 0.018, 0.013, barkMat, 'forkRightLow');
+  branch([0.125, 1.1, -0.008], [0.088, 1.26, -0.002], 0.013, 0.006, barkMat, 'forkRightTop');
+
+  // Листва: 14 листьев разных оттенков на кончиках ветвей (не закрывают кристалл)
+  const leafGeo = G.sph(T, 1, 7, 5);
+  let leafIdx = 0;
+  const addLeaf = (pos, rot, s = 1, matI = 0) => {
+    const lf = mesh(T, w, leafGeo, leafMats[matI % leafMats.length], pos[0], pos[1], pos[2], false);
+    lf.name = `leaf${leafIdx++}`;
+    lf.scale.set(0.082 * s, 0.017 * s, 0.038 * s);
+    lf.rotation.set(rot[0], rot[1], rot[2]);
+    lf.userData.isLeaf = true;
+    return lf;
+  };
+  branchSpecs.forEach((b, i) => {
+    addLeaf([b.tip[0], b.tip[1] + 0.015, b.tip[2]], [0.35 * (i % 3 - 1), i * 0.9, 0.5], 1.05, i);
+    addLeaf([b.mid[0] * 1.08, b.mid[1] + 0.05, b.mid[2] * 1.08], [-0.4, i * 1.3 + 0.5, -0.45], 0.9, i + 1);
+  });
+  addLeaf([-0.09, 0.47, 0.04], [0.2, 0.4, 0.6], 0.85, 2);
+  addLeaf([0.11, 0.5, -0.03], [-0.2, 2.4, -0.5], 0.85, 0);
+
+  // Светящийся природный самоцвет в развилке
+  const gemMat = makeMat(T, mats._list, {
+    color: pal.gem, emissive: pal.gemGlow, emissiveIntensity: 1.35, roughness: 0.22, metalness: 0.1,
+  });
+  const gem = mesh(T, w, G.ico(T, 0.086, 0), gemMat, 0, 1.12, 0, false);
+  gem.name = 'branchGem';
+  gem.scale.set(1, 1.32, 1);
+  gem.rotation.set(0.15, 0.4, 0.1);
+  gem.userData.isGem = true;
+
+  // Небольшие янтарные искры-самоцветы у основания развилки
+  const amberMat = makeMat(T, mats._list, {
+    color: 0xffc85a, emissive: 0xffa726, emissiveIntensity: 0.9, roughness: 0.3,
+  });
+  mesh(T, w, G.oct(T, 0.032), amberMat, -0.068, 1.04, 0.02, false).scale.y = 1.3;
+  mesh(T, w, G.oct(T, 0.032), amberMat, 0.068, 1.04, -0.02, false).scale.y = 1.3;
+
+  const haloMat = new T.MeshBasicMaterial({
+    color: pal.gemGlow, transparent: true, opacity: 0.22, blending: T.AdditiveBlending, depthWrite: false,
+  });
+  mats._list.push(haloMat);
+  mesh(T, w, G.sph(T, 0.15, 8, 6), haloMat, 0, 1.12, 0, false);
+
+  w.userData.orbMat = gemMat;
+  w.userData.gemMesh = gem;
+  w.userData.height = 2.2;
+  return w;
+}
 
 function makeBow(T, mats) {
   const b = group(T, null);
@@ -326,6 +476,153 @@ function makeBaseMaterials(T, list, palette) {
   return m;
 }
 
+/* ------------------------------------------------------------------ */
+/* Лицо: глаза с белками/радужками/зрачками/бликом, брови, нос, рот.    */
+/* Все координаты явные в локальной системе rig.head (лицо смотрит +Z). */
+/* Поверхность — эллипсоид skull (центр y = headY) и челюсть jaw.       */
+/* ------------------------------------------------------------------ */
+function addFaceFeatures(T, head, mats, cfg, sx, sy, sz) {
+  const R = headROf(cfg);
+  const headY = R * 0.92;
+  const jawSx = cfg.jawWide ? 1.02 : 0.88;
+  const jay = 0.62 * R, jaz = 0.92 * R, jcy = headY - 0.48 * R, jcz = 0.08 * R;
+  const ax = sx * R, ay = sy * R, az = sz * R;
+
+  // Точная передняя поверхность максимума из черепа и челюсти в точке (x, y)
+  const faceZ = (x, y) => {
+    const q1 = 1 - (x / ax) * (x / ax) - ((y - headY) / ay) * ((y - headY) / ay);
+    const zSk = q1 > 0 ? az * Math.sqrt(q1) : -1;
+    const q2 = 1 - (x / (jawSx * R)) * (x / (jawSx * R)) - ((y - jcy) / jay) * ((y - jcy) / jay);
+    const zJw = q2 > 0 ? jcz + jaz * Math.sqrt(q2) : -1;
+    return Math.max(zSk, zJw, 0.35 * R);
+  };
+
+  const list = [];
+  const unitSph = G.sph(T, 1, 12, 8);
+  const tag = (m, name) => {
+    m.name = name;
+    m.userData.facePart = true;
+    list.push(m);
+    return m;
+  };
+
+  const skinMat = cfg.faceMat || mats.skin;
+  const skinHex = cfg.skinTint ?? (skinMat.color ? skinMat.color.getHex() : 0xe0b292);
+  const noseHex = new T.Color(skinHex).multiplyScalar(0.93).getHex();
+  const eyeWhiteMat = makeMat(T, mats._list, { color: 0xf7f4ec, roughness: 0.36, emissive: 0xffffff, emissiveIntensity: 0.1 });
+  const irisColor = cfg.irisColor ?? 0x3b7dd8;
+  const irisMat = makeMat(T, mats._list, {
+    color: irisColor, roughness: 0.28, emissive: irisColor, emissiveIntensity: cfg.irisGlow ?? 0.25,
+  });
+  const pupilMat = makeMat(T, mats._list, { color: 0x0e0e16, roughness: 0.28 });
+  const glintMat = makeMat(T, mats._list, { color: 0xffffff, roughness: 0.2, emissive: 0xffffff, emissiveIntensity: 1.4 });
+  const browMat = cfg.browMat || makeMat(T, mats._list, { color: cfg.browColor ?? 0x4a2f1d, roughness: 0.88 });
+  const mouthMat = makeMat(T, mats._list, {
+    color: cfg.mouthColor ?? (cfg.tusks ? 0x451010 : cfg.fangs ? 0x5e1028 : 0x581b23), roughness: 0.62,
+  });
+
+  const eyeX = (cfg.eyeXFactor ?? 0.38) * R;
+  const eyeY = headY + (cfg.eyeYFactor ?? 0.14) * R;
+  const wrx = 0.205 * R, wry = 0.155 * R, wrz = 0.115 * R;
+  const irx = 0.114 * R, iry = 0.122 * R, irz = 0.044 * R;
+  const prx = 0.054 * R, pry = 0.058 * R, prz = 0.026 * R;
+
+  for (const side of [-1, 1]) {
+    const sfx = side < 0 ? 'L' : 'R';
+    const wx = side * eyeX;
+    const wy = eyeY;
+    const zWhite = faceZ(wx, wy) - 0.025 * R;
+
+    // Белок
+    const white = tag(mesh(T, head, unitSph, eyeWhiteMat, wx, wy, zWhite, false), `eyeWhite${sfx}`);
+    white.scale.set(wrx, wry, wrz);
+
+    // Радужка на внешней (+Z) поверхности белка
+    const zIris = zWhite + wrz * 0.82;
+    const iris = tag(mesh(T, head, unitSph, irisMat, wx, wy, zIris, false), `iris${sfx}`);
+    iris.scale.set(irx, iry, irz);
+
+    // Зрачок поверх радужки
+    const zPupil = zIris + irz * 0.78;
+    const pupil = tag(mesh(T, head, unitSph, pupilMat, wx, wy, zPupil, false), `pupil${sfx}`);
+    pupil.scale.set(prx, pry, prz);
+
+    // Светлый блик (смещён от центра зрачка, чтобы не закрывать зрачок)
+    const glint = tag(mesh(T, head, G.sph(T, 1, 8, 6), glintMat,
+      wx - side * 0.042 * R, wy + 0.044 * R, zPupil + prz * 0.95, false), `glint${sfx}`);
+    glint.scale.setScalar(0.02 * R);
+
+    // Бровь: позиция и Z от поверхности у внутреннего края (чтобы не тонула у переносицы),
+    // наклон задаётся через rotation.z ПОСЛЕ позиционирования, без lookAt.
+    const bx = side * 0.38 * R;
+    const browY = headY + (cfg.browYFactor ?? 0.35) * R;
+    const innerX = side * 0.15 * R;
+    const zBrow = faceZ(innerX, browY) + 0.014 * R;
+    const brow = tag(mesh(T, head, G.box(T, 1, 1, 1), browMat, bx, browY, zBrow), `brow${sfx}`);
+    const bThick = (cfg.browThick ?? 0.085) * R;
+    brow.scale.set((cfg.browWidth ?? 0.5) * R, bThick, 0.11 * R);
+    brow.rotation.set(0, 0, side * (cfg.browTilt ?? 0.16));
+  }
+
+  // Нос — клиновидная пирамида от переносицы (между глаз) вниз-вперёд к кончику носа.
+  // Так он читается с фронта как объёмный нос, а не точка в торец конуса.
+  const noseY = headY + (cfg.noseYFactor ?? -0.01) * R;
+  const noseW = (cfg.noseWidth ?? 0.148) * R;
+  const noseL = (cfg.noseLen ?? 0.48) * R;
+  const nose = tag(mesh(T, head, G.cone(T, 1, 1, 4), skinMat,
+    0, noseY, faceZ(0, noseY) + noseL * 0.17), 'nose');
+  nose.rotation.x = Math.PI / 2 + 0.42;
+  nose.scale.set(noseW, noseL, noseW * 1.15);
+
+  // Рот — отдельный явный меш между усами/клыками, выше бороды
+  const mouthY = headY + (cfg.mouthYFactor ?? -0.45) * R;
+  const mouthW = (cfg.mouthWidth ?? (cfg.tusks ? 0.38 : 0.34)) * R;
+  const mouthH = (cfg.mouthHeight ?? (cfg.tusks ? 0.11 : 0.082)) * R;
+  const zMouth = faceZ(0, mouthY) + 0.012 * R;
+  const mouth = tag(mesh(T, head, G.box(T, 1, 1, 1), mouthMat, 0, mouthY, zMouth), 'mouth');
+  mouth.scale.set(mouthW, mouthH, 0.07 * R);
+
+  // Зубы в приоткрытом оскале у орков/гоблинов/чумных — сбоку от центра губ
+  if (cfg.teeth) {
+    for (const side of [-1, 1]) {
+      const th = mesh(T, head, G.box(T, 1, 1, 1), mats.bone,
+        side * mouthW * 0.3, mouthY + mouthH * 0.16, zMouth + 0.012 * R, false);
+      th.scale.set(mouthW * 0.16, mouthH * 0.75, 0.06 * R);
+      th.name = side < 0 ? 'teethL' : 'teethR';
+      th.userData.facePart = true;
+      list.push(th);
+    }
+  }
+
+  // Нижние клыки-бивни орков/гоблинов — по бокам рта, остриём вверх
+  if (cfg.tusks) {
+    for (const side of [-1, 1]) {
+      const tx = side * 0.50 * R;
+      const ty = mouthY + 0.09 * R;
+      const tusk = tag(mesh(T, head, G.cone(T, 1, 1, 6), mats.bone,
+        tx, ty, faceZ(tx, mouthY) + 0.055 * R), side < 0 ? 'tuskL' : 'tuskR');
+      tusk.scale.set(0.115 * R, 0.48 * R, 0.115 * R);
+      tusk.rotation.z = -side * 0.24;
+    }
+  }
+
+  // Вампирские клыки ПЕРЕД тёмной полостью рта (белые клыки на тёмном фоне губ) — центр рта открыт
+  if (cfg.fangs) {
+    for (const side of [-1, 1]) {
+      const fx = side * 0.105 * R;
+      const fang = tag(mesh(T, head, G.cone(T, 1, 1, 4), mats.bone,
+        fx, mouthY - mouthH * 0.15, zMouth + 0.034 * R), side < 0 ? 'fangL' : 'fangR');
+      fang.scale.set(0.046 * R, 0.3 * R, 0.046 * R);
+      fang.rotation.z = Math.PI - side * 0.06;
+    }
+  }
+
+  head.userData.faceParts = list;
+  return list;
+}
+
+function headROf(cfg) { return cfg.headR; }
+
 function buildHumanoid(T, cfg) {
   const mats = cfg.mats;
   const root = new T.Group();
@@ -389,6 +686,24 @@ function buildHumanoid(T, cfg) {
       const p = mesh(T, body, G.dodec(T, pr), cfg.pauldronMat || mats.steelDark, side * (shX + pr * 0.15), shoulderY + pr * 0.28, 0);
       p.scale.set(1.12, 0.78, 1.02);
       p.rotation.z = side * -0.25;
+      if (cfg.pauldronTrim) {
+        const tr = mesh(T, body, G.box(T, 1, 1, 1), cfg.pauldronTrim,
+          side * (shX + pr * 0.15), shoulderY + pr * 0.12, pr * 0.86);
+        tr.scale.set(pr * 1.55, pr * 0.22, pr * 0.16);
+        tr.rotation.z = side * -0.25;
+      }
+      if (cfg.pauldronRuneMat) {
+        const rn = mesh(T, body, G.box(T, 1, 1, 1), cfg.pauldronRuneMat,
+          side * (shX + pr * 0.15), shoulderY + pr * 0.32, pr * 0.93, false);
+        rn.scale.set(pr * 0.72, pr * 0.13, pr * 0.08);
+        rn.rotation.z = side * -0.25;
+      }
+      if (cfg.extraSpikes) {
+        const sp2 = mesh(T, body, G.cone(T, pr * 0.2, pr * 0.95, 5), cfg.spikeMat || mats.steel,
+          side * (shX + pr * 0.85), shoulderY + pr * 0.55, pr * 0.62);
+        sp2.rotation.z = -side * 0.85;
+        sp2.rotation.x = 0.3;
+      }
       if (cfg.spikes) {
         const sp = mesh(T, body, G.cone(T, pr * 0.26, pr * 1.25, 5), cfg.spikeMat || mats.bone,
           side * (shX + pr * 0.7), shoulderY + pr * 0.95, 0);
@@ -405,91 +720,138 @@ function buildHumanoid(T, cfg) {
   rig.head = head;
   const headY = headR * 0.92;
   const skull = mesh(T, head, G.sph(T, headR, 9, 7), cfg.faceMat || mats.skin, 0, headY, 0);
-  skull.scale.set(cfg.jawWide ? 1.12 : 0.94, cfg.headScaleY ?? 1.06, 0.96);
+  const skSx = cfg.jawWide ? 1.12 : 0.94, skSy = cfg.headScaleY ?? 1.06, skSz = 0.96;
+  skull.scale.set(skSx, skSy, skSz);
   // Челюсть — мягкий эллипсоид внутри контура головы (без углов коробки на щеках)
   const jaw = mesh(T, head, G.sph(T, headR, 8, 6), cfg.faceMat || mats.skin, 0, headY - headR * 0.48, headR * 0.08);
   jaw.scale.set(cfg.jawWide ? 1.02 : 0.88, 0.62, 0.92);
-  // Нос и глаза (+Z — вперёд)
-  const nose = mesh(T, head, G.cone(T, headR * 0.2, headR * 0.46, 4), cfg.faceMat || mats.skin, 0, headY - headR * 0.04, headR * 0.98);
-  nose.rotation.x = Math.PI * 0.5;
-  for (const side of [-1, 1]) {
-    mesh(T, head, G.sph(T, headR * 0.16, 6, 5), cfg.eyeMat || mats.eye, side * headR * 0.38, headY + headR * 0.14, headR * 0.86, false);
-    const brow = mesh(T, head, G.box(T, headR * 0.4, headR * 0.12, headR * 0.16), mats.hair, side * headR * 0.38, headY + headR * 0.36, headR * 0.88);
-    brow.rotation.z = side * (cfg.browAngle ?? -0.15);
-  }
+  // Шея под нижней челюстью (низ ниже рта — не перекрывает лицо)
+  mesh(T, head, G.cyl(T, headR * 0.38, headR * 0.42, headR * 0.72, 7), cfg.faceMat || mats.skin, 0, headY - headR * 0.96, -headR * 0.06);
+  // Полное лицо: белки, радужки, зрачки, блики, брови, нос, рот (все в rig.head)
+  const browCol = cfg.browColor ?? (cfg.beard ? cfg.beard.color : (mats.hair.color ? mats.hair.color.getHex() : 0x4a2f1d));
+  const faceParts = addFaceFeatures(T, head, mats, { ...cfg, headR, browColor: browCol }, skSx, skSy, skSz);
+  rig.faceParts = faceParts;
 
-  // Уши / клыки / борода / волосы / шлемы по расовым признакам
+  // Уши (+Z — перед головы, впереди заднего массива волос)
   if (cfg.ears) {
     for (const side of [-1, 1]) {
       const e = mesh(T, head, G.cone(T, cfg.ears.r, cfg.ears.len, 4), cfg.faceMat || mats.skin,
-        side * (headR * 0.95 + cfg.ears.len * 0.32), headY + headR * 0.12, 0);
+        side * (headR * 0.92 + cfg.ears.len * 0.33), headY + headR * 0.14, headR * 0.08);
       e.rotation.z = -side * (Math.PI * 0.5 - (cfg.ears.up ?? 0.25));
       e.scale.z = 0.45;
     }
   }
-  if (cfg.tusks) {
-    for (const side of [-1, 1]) {
-      const t = mesh(T, head, G.cone(T, headR * 0.13, headR * 0.5, 5), mats.bone,
-        side * headR * 0.52, headY - headR * 0.62, headR * 0.78);
-      t.rotation.z = -side * 0.18;
-    }
-  }
-  if (cfg.fangs) {
-    for (const side of [-1, 1]) {
-      const f = mesh(T, head, G.cone(T, headR * 0.065, headR * 0.24, 4), mats.bone,
-        side * headR * 0.26, headY - headR * 0.78, headR * 0.83);
-      f.rotation.z = Math.PI;
-    }
-  }
+  // Борода с открытым ртом: объём ниже линии губ, усы расходятся в стороны-вниз от носа
   if (cfg.beard) {
     const bc = cfg.beard.color ?? 0x2b2b2b;
     const bm = makeMat(T, mats._list, { color: bc, roughness: 0.92 });
-    mesh(T, head, G.box(T, headR * 1.42, headR * 0.7, headR * 0.45), bm, 0, headY - headR * 0.95, headR * 0.72);
-    const mainBeard = mesh(T, head, G.cone(T, headR * 0.78, headR * 2.6, 5), bm, 0, headY - headR * 2.0, headR * 0.65);
-    mainBeard.rotation.z = Math.PI;
-    mainBeard.rotation.x = 0.14;
     for (const side of [-1, 1]) {
-      const braid = mesh(T, head, G.cone(T, headR * 0.28, headR * 2.4, 5), bm, side * headR * 0.56, headY - headR * 1.85, headR * 0.74);
-      braid.rotation.z = Math.PI + side * 0.08;
-      mesh(T, head, G.torus(T, headR * 0.19, headR * 0.07, 4, 8), mats.gold, side * headR * 0.62, headY - headR * 2.55, headR * 0.75).rotation.x = Math.PI / 2;
+      const cheek = mesh(T, head, G.sph(T, 1, 7, 5), bm, side * headR * 0.63, headY - headR * 0.66, headR * 0.72);
+      cheek.name = 'beardCheek';
+      cheek.userData.isBeard = true;
+      cheek.scale.set(headR * 0.22, headR * 0.32, headR * 0.26);
     }
-    // Усы
+    // Округлая верхняя масса бороды прямо под нижней губой (проём для рта сохранён)
+    const apron = mesh(T, head, G.sph(T, 1, 9, 6), bm, 0, headY - headR * 0.96, headR * 0.72);
+    apron.name = 'beardMain';
+    apron.userData.isBeard = true;
+    apron.scale.set(headR * 0.74, headR * 0.43, headR * 0.42);
+
+    const mainBeard = mesh(T, head, G.cone(T, headR * 0.78, headR * 2.6, 5), bm, 0, headY - headR * 2.14, headR * 0.64);
+    mainBeard.name = 'beardMainCone';
+    mainBeard.userData.isBeard = true;
+    mainBeard.rotation.z = Math.PI;
+    mainBeard.rotation.x = 0.1;
     for (const side of [-1, 1]) {
-      const mst = mesh(T, head, G.cone(T, headR * 0.18, headR * 0.85, 5), bm, side * headR * 0.38, headY - headR * 0.48, headR * 0.95);
-      mst.rotation.z = side * 1.9;
+      const braid = mesh(T, head, G.cone(T, headR * 0.26, headR * 2.3, 5), bm, side * headR * 0.54, headY - headR * 1.95, headR * 0.78);
+      braid.name = side < 0 ? 'beardBraidL' : 'beardBraidR';
+      braid.userData.isBeard = true;
+      braid.rotation.z = Math.PI + side * 0.08;
+      mesh(T, head, G.torus(T, headR * 0.18, headR * 0.065, 4, 8), mats.gold, side * headR * 0.58, headY - headR * 2.58, headR * 0.79).rotation.x = Math.PI / 2;
+    }
+    // Центральная коса пониже — красота гномьей бороды, далеко под ртом
+    const cb = mesh(T, head, G.cone(T, headR * 0.24, headR * 1.9, 5), bm, 0, headY - headR * 2.0, headR * 0.95);
+    cb.name = 'beardBraidC';
+    cb.rotation.z = Math.PI;
+    mesh(T, head, G.torus(T, headR * 0.16, headR * 0.06, 4, 8), mats.goldDark, 0, headY - headR * 2.55, headR * 0.97).rotation.x = Math.PI / 2;
+
+    // Пышные усы: начинаются у крыльев носа (выше рта) и уходят вбок-вниз — центр губ открыт
+    for (const side of [-1, 1]) {
+      const mst = mesh(T, head, G.cone(T, 1, 1, 6), bm,
+        side * headR * 0.35, headY - headR * 0.28, headR * 0.95);
+      mst.name = side < 0 ? 'mustacheL' : 'mustacheR';
+      mst.userData.isBeard = true;
+      mst.scale.set(headR * 0.16, headR * 0.62, headR * 0.13);
+      mst.rotation.z = -side * 2.45;
     }
   }
   if (cfg.hair !== false) {
-    const hairCap = mesh(T, head, G.dome(T, headR * 1.07, 8, 5, 0.47), mats.hair, 0, headY + headR * 0.32, -headR * 0.1);
+    // Линия волос на лбу выше бровей — брови полностью открыты
+    const hairCap = mesh(T, head, G.dome(T, headR * 1.08, 10, 5, 0.44), mats.hair, 0, headY + headR * 0.42, -headR * 0.16);
     hairCap.scale.z = 1.02;
     if (cfg.longHair) {
       mesh(T, head, G.box(T, headR * 1.7, headR * 2.4, headR * 0.5), mats.hair, 0, headY - headR * 0.8, -headR * 0.82);
     }
+    // Мягкие перекрывающиеся пряди чёлки на лбу (без просветов кожи, выше линии бровей)
+    for (let k = -2; k <= 2; k++) {
+      const bang = mesh(T, head, G.cone(T, 1, 1, 5), mats.hair,
+        k * headR * 0.22, headY + headR * (0.69 - Math.abs(k) * 0.025), headR * (0.9 - Math.abs(k) * 0.035));
+      bang.scale.set(headR * 0.28, headR * 0.32, headR * 0.14);
+      bang.rotation.set(0.2, 0, Math.PI);
+      bang.name = 'hairFringe';
+    }
+  }
+  if (cfg.headband) {
+    // Кожаный/металлический обруч на лбу ВЫШЕ бровей
+    const hb = mesh(T, head, G.torus(T, headR * 1.03, headR * 0.07, 5, 16), cfg.headbandMat || mats.leather, 0, headY + headR * 0.66, -headR * 0.04);
+    hb.rotation.x = Math.PI / 2;
+    if (cfg.headbandGem) {
+      mesh(T, head, G.oct(T, headR * 0.11), cfg.headbandGem, 0, headY + headR * 0.66, headR * 1.04, false).scale.z = 0.5;
+    }
   }
   if (cfg.hood) {
-    // Капюшон с тёмным проёмом
+    // ОТКРЫТЫЙ капюшон: ткань сзади, сверху и сбоку; лицо кожи полностью открыто.
+    // Никакой сферы darkFace и никакой маски перед лицом.
     const hoodMat = cfg.hoodMat || mats.cloth;
-    const hd = mesh(T, head, G.dome(T, headR * 1.34, 8, 6, 0.78), hoodMat, 0, headY + headR * 0.05, -headR * 0.12);
-    hd.scale.set(1, 1.15, 1.15);
-    const peak = mesh(T, head, G.cone(T, headR * 0.85, headR * 1.5, 5), hoodMat, 0, headY + headR * 1.15, -headR * 0.45);
-    peak.rotation.x = -0.55;
-    // Тёмная маска/лицо внутри капюшона
-    mesh(T, head, G.sph(T, headR * 0.94, 8, 6), mats.darkFace, 0, headY - headR * 0.02, headR * 0.2).scale.z = 0.85;
+    const back = mesh(T, head, G.sph(T, 1, 12, 9), hoodMat, 0, headY + headR * 0.04, -headR * 0.42);
+    back.name = 'hoodBack';
+    back.scale.set(headR * 1.18, headR * 1.26, headR * 1.12);
+    // Ободок-воротник капюшона по дуге над лбом и по вискам (снаружи контура лица)
+    const rim = mesh(T, head, G.torus(T, 1, 0.115, 6, 16, Math.PI), hoodMat, 0, headY + headR * 0.04, headR * 0.36);
+    rim.name = 'hoodRim';
+    rim.scale.set(headR * 1.07, headR * 1.12, headR * 1.15);
     for (const side of [-1, 1]) {
-      mesh(T, head, G.sph(T, headR * 0.14, 5, 4), cfg.eyeMat || mats.rune, side * headR * 0.34, headY + headR * 0.08, headR * 1.06, false);
+      const lap = mesh(T, head, G.box(T, 1, 1, 1), hoodMat, side * headR * 1.14, headY - headR * 0.42, -headR * 0.08);
+      lap.name = 'hoodSide';
+      lap.scale.set(headR * 0.22, headR * 1.42, headR * 1.08);
+      lap.rotation.z = -side * 0.08;
     }
-    if (cfg.mask) {
-      mesh(T, head, G.box(T, headR * 1.35, headR * 0.52, headR * 0.3), hoodMat, 0, headY - headR * 0.52, headR * 0.86);
-    }
+    // Характерный заострённый пик капюшона сзади сверху (откинут назад)
+    const peak = mesh(T, head, G.cone(T, headR * 0.56, headR * 1.08, 5), hoodMat, 0, headY + headR * 1.3, -headR * 0.58);
+    peak.name = 'hoodPeak';
+    peak.rotation.x = -0.95;
+    // Широкий шарф-воротник на шее (на body, ниже подбородка)
+    const scarf = mesh(T, body, G.torus(T, headR * 1.18, headR * 0.26, 6, 14), hoodMat, 0, neckY - 0.06, -headR * 0.05);
+    scarf.name = 'hoodScarf';
+    scarf.rotation.x = Math.PI / 2;
+    scarf.scale.z = 0.88;
   } else if (cfg.helmet) {
     const hm = cfg.helmetMat || mats.steelDark;
-    // Купол шлема выше линии бровей — лицо, глаза и нос открыты впереди
-    const dome = mesh(T, head, G.dome(T, headR * 1.2, 8, 5, 0.44), hm, 0, headY + headR * 0.3, -headR * 0.06);
+    // Купол шлема выше линии бровей — лицо, глаза, брови и нос открыты впереди
+    const dome = mesh(T, head, G.dome(T, headR * 1.2, 8, 5, 0.44), hm, 0, headY + headR * 0.32, -headR * 0.06);
     dome.scale.z = 1.04;
-    // Наносник и защита щёк
-    mesh(T, head, G.box(T, headR * 0.2, headR * 0.8, headR * 0.18), hm, 0, headY + headR * 0.05, headR * 1.08);
+    // Короткий поднятый наносник на лбу — НЕ опускается ниже browY
+    const guard = mesh(T, head, G.box(T, 1, 1, 1), hm, 0, headY + headR * 0.62, headR * 1.02);
+    guard.name = 'noseGuard';
+    guard.scale.set(headR * 0.16, headR * 0.34, headR * 0.14);
+    if (cfg.helmetTrim) {
+      const tr = mesh(T, head, G.torus(T, headR * 1.12, headR * 0.045, 5, 16), cfg.helmetTrim, 0, headY + headR * 0.52, -headR * 0.04);
+      tr.rotation.x = Math.PI / 2;
+    }
+    // Защита щёк по бокам (уже и отодвинута назад — не «наушники» и не закрывает лицо)
     for (const side of [-1, 1]) {
-      mesh(T, head, G.box(T, headR * 0.2, headR * 0.95, headR * 0.95), hm, side * headR * 1.08, headY - headR * 0.25, 0);
+      const cg = mesh(T, head, G.box(T, 1, 1, 1), hm, side * headR * 1.05, headY - headR * 0.2, -headR * 0.14);
+      cg.scale.set(headR * 0.15, headR * 0.88, headR * 0.82);
     }
     if (cfg.horns) {
       for (const side of [-1, 1]) {
@@ -498,9 +860,14 @@ function buildHumanoid(T, cfg) {
       }
     }
     if (cfg.plume) {
+      // Стилизованный гребень пера из 3 тонких лопастей, откинутых назад
       const pm = makeMat(T, mats._list, { color: cfg.plume, roughness: 0.85 });
-      const pl = mesh(T, head, G.cone(T, headR * 0.5, headR * 1.6, 5), pm, 0, headY + headR * 1.65, -headR * 0.3);
-      pl.rotation.x = -0.55;
+      for (let k = -1; k <= 1; k++) {
+        const pl = mesh(T, head, G.box(T, 1, 1, 1), pm, k * headR * 0.2, headY + headR * 1.55, -headR * (0.42 + Math.abs(k) * 0.08));
+        pl.scale.set(headR * 0.16, headR * 1.45, headR * 0.12);
+        pl.rotation.x = -0.72 + Math.abs(k) * 0.12;
+        pl.rotation.z = -k * 0.12;
+      }
     }
     if (cfg.crownSpikes) {
       for (let i = 0; i < 5; i++) {
@@ -580,7 +947,7 @@ function buildHumanoid(T, cfg) {
   const headTopLocalY = hipY + neckY + headR * 2.2;
   const chestLocalY = hipY + torsoLen * 0.62;
   return {
-    root, inner, rig, headR, hipY, torsoLen, shoulderY, armLen,
+    root, inner, rig, headR, headY, faceParts, hipY, torsoLen, shoulderY, armLen,
     chestLocal: new T.Vector3(0, chestLocalY, 0),
     headTopLocal: new T.Vector3(0, headTopLocalY, 0),
     innerScale: sizeScale,
@@ -636,6 +1003,7 @@ export function buildHeroModel(T, charLike = {}) {
   const eq = (charLike.equipment && typeof charLike.equipment === 'object') ? charLike.equipment : {};
 
   let palette = { skin: 0xe0b292, hair: 0x5b3a20, cloth: 0x273d70, primary: 0x315393, accent: 0xd9b44c, eye: 0xf3f7ff };
+  let faceSpec = { iris: 0x3a7bd5, irisGlow: 0.14 };
   let dims = { height: 1.82, torsoW: 0.52, torsoD: 0.33, legFrac: 0.47, headR: 0.12, armR: 0.052 };
   const cfg = {
     ears: null, tusks: false, fangs: false, beard: null, hood: false, mask: false,
@@ -646,19 +1014,23 @@ export function buildHeroModel(T, charLike = {}) {
   if (raceId === 'human') {
     palette.eye = 0x3a2a20; palette.eyeGlow = 0.1;
     if (subId === 'kislev') {
-      palette = { ...palette, skin: 0xdab08e, hair: 0xb9955b, cloth: 0x3c6e8f, primary: 0x2e607d, accent: 0xd8e6ee, fur: 0x8c7458, eye: 0x2d3540, eyeGlow: 0.1 };
+      palette = { ...palette, skin: 0xdab08e, hair: 0xb9955b, cloth: 0x5c2328, primary: 0x6e2b2e, accent: 0xd9c28f, fur: 0x7d5d3f, eye: 0x2d3540, eyeGlow: 0.1 };
+      faceSpec.iris = 0x5cb8e8; faceSpec.irisGlow = 0.15;
+      cfg.furCollar = true;
     } else if (subId === 'bretonnia') {
       palette = { ...palette, hair: 0x8a5a2b, cloth: 0x8f1d2c, primary: 0x24478f, accent: 0xe8c353, eye: 0x3a2a20, eyeGlow: 0.1 };
+      faceSpec.iris = 0x3f9955; faceSpec.irisGlow = 0.15;
       cfg.plume = 0xd62f3b;
     }
   } else if (raceId === 'dwarf') {
     const beardColor = subId === 'blackbeard' ? 0x202026 : subId === 'whitebeard' ? 0xe9e9ee : 0xb84a1d;
     palette = {
-      skin: subId === 'whitebeard' ? 0xd6ab8e : 0xd49d78, hair: beardColor, cloth: 0x4a3b2c,
-      primary: 0x5c636e, accent: subId === 'redbeard' ? 0xd96b2b : 0xd9a844, eye: 0x352820, eyeGlow: 0.1,
-      steelDark: 0x454b56, leather: 0x3d2a1c,
+      skin: subId === 'whitebeard' ? 0xd6ab8e : 0xd49d78, hair: beardColor, cloth: subId === 'whitebeard' ? 0x5b5140 : 0x4a3b2c,
+      primary: subId === 'blackbeard' ? 0x4b4f58 : 0x5c636e, accent: subId === 'redbeard' ? 0xd96b2b : subId === 'blackbeard' ? 0xd4a03a : 0xe5c878,
+      eye: 0x352820, eyeGlow: 0.1, steelDark: 0x454b56, leather: 0x3d2a1c, rune: subId === 'blackbeard' ? 0xff6a2b : subId === 'whitebeard' ? 0x9be8ff : 0xff9a2e,
     };
-    dims = { height: 1.42, torsoW: 0.62, torsoD: 0.43, legFrac: 0.4, headR: 0.158, armR: 0.062, hipX: 0.15 };
+    faceSpec.iris = subId === 'blackbeard' ? 0xe09a35 : subId === 'whitebeard' ? 0x6ec8e8 : 0x3d8fd9;
+    dims = { height: 1.42, torsoW: 0.64, torsoD: 0.43, legFrac: 0.4, headR: 0.158, armR: 0.064, hipX: 0.15 };
     cfg.beard = { color: beardColor };
     cfg.helmet = classId !== 'rogue';
     cfg.horns = subId === 'blackbeard' && classId === 'warrior';
@@ -667,10 +1039,11 @@ export function buildHeroModel(T, charLike = {}) {
   } else if (raceId === 'vampire') {
     const subAccent = subId === 'poison' ? 0x62e86b : subId === 'necronomicon' ? 0xb34dff : 0xe02440;
     palette = {
-      skin: 0xe6dff0, hair: 0x16121c, cloth: 0x1b1424, primary: subId === 'poison' ? 0x244d2c : 0x3b1526,
+      skin: 0xe8e2f0, hair: 0x16121c, cloth: 0x1b1424, primary: subId === 'poison' ? 0x244d2c : 0x4b152a,
       accent: subAccent, accentGlow: subAccent, eye: subId === 'poison' ? 0x7dff4a : 0xff2244, rune: subAccent,
-      steel: 0xaeb6c9, steelDark: 0x2a2433, cape: 0x141018,
+      steel: 0xc5cdd9, steelDark: 0x2a2433, cape: 0x3b0d1d,
     };
+    faceSpec = { iris: subId === 'poison' ? 0x62e820 : subId === 'necronomicon' ? 0xa82eff : 0xd81430, irisGlow: 0.35 };
     dims = { height: 1.88, torsoW: 0.47, torsoD: 0.29, legFrac: 0.49, headR: 0.114, armR: 0.045 };
     cfg.fangs = true;
     cfg.collar = true;
@@ -678,22 +1051,26 @@ export function buildHeroModel(T, charLike = {}) {
   } else if (raceId === 'elf') {
     if (subId === 'high') {
       palette = { skin: 0xf1d2b3, hair: 0xf0cf6b, cloth: 0xefe4c2, primary: 0x2b4f9c, accent: 0xf0c84e, eye: 0x3d4a38, eyeGlow: 0.1, rune: 0xffd84a };
+      faceSpec = { iris: 0x2e92f2, irisGlow: 0.18 };
     } else if (subId === 'dark') {
-      palette = { skin: 0x6b6488, hair: 0xe6ecf7, cloth: 0x2b1b42, primary: 0x3d235c, accent: 0xb55cff, eye: 0xff3f81, rune: 0xc86bff, steelDark: 0x2b2238 };
+      palette = { skin: 0x7d749c, hair: 0xe6ecf7, cloth: 0x2b1b42, primary: 0x3d235c, accent: 0xb55cff, eye: 0xff3f81, rune: 0xc86bff, steelDark: 0x251b33 };
+      faceSpec = { iris: 0xc82ee8, irisGlow: 0.38 };
     } else {
-      palette = { skin: 0xd9b08c, hair: 0x9c6b2f, cloth: 0x2f5d34, primary: 0x3f6e3b, accent: 0xc9a94e, eye: 0x3a3220, eyeGlow: 0.1, rune: 0x6fe37d };
+      palette = { skin: 0xd9b08c, hair: 0x8c5c28, cloth: 0x2d5a33, primary: 0x476b35, accent: 0xd2b158, eye: 0x3a3220, eyeGlow: 0.1, rune: 0x6fe37d, leather: 0x5a4228 };
+      faceSpec = { iris: 0x3cb34c, irisGlow: 0.16 };
     }
     dims = { height: 1.86, torsoW: 0.45, torsoD: 0.28, legFrac: 0.49, headR: 0.113, armR: 0.044 };
-    cfg.ears = { r: 0.029, len: 0.26, up: 0.35 };
+    cfg.ears = { r: 0.028, len: 0.205, up: 0.56 };
     cfg.longHair = true;
-    cfg.cape = classId !== 'rogue' ? true : true;
+    cfg.cape = true;
   } else if (raceId === 'greenskin') {
     if (subId === 'goblin') {
       palette = { skin: 0x7bb042, hair: 0x2c2418, cloth: 0x5c3f24, primary: 0x76502b, accent: 0xc99a3b, eye: 0xffd23f, rune: 0x8aff2a };
+      faceSpec = { iris: 0xe8b81e, irisGlow: 0.25 };
       dims = { height: 1.32, torsoW: 0.39, torsoD: 0.28, legFrac: 0.42, headR: 0.148, armR: 0.04 };
-      cfg.ears = { r: 0.048, len: 0.31, up: 0.05 };
+      cfg.ears = { r: 0.048, len: 0.32, up: 0.08 };
       cfg.tusks = true;
-      cfg.browAngle = -0.35;
+      cfg.browAngle = -0.3;
       cfg.jawWide = true;
       cfg.kilt = true;
     } else {
@@ -701,13 +1078,14 @@ export function buildHeroModel(T, charLike = {}) {
       palette = {
         skin: wild ? 0x5e9338 : 0x4f8c36, hair: 0x1d2217, cloth: wild ? 0x5b2d1e : 0x4b3522,
         primary: wild ? 0x6b3824 : 0x55606c, accent: wild ? 0xe8e0c8 : 0xb8923d, eye: wild ? 0xff542e : 0xffc247,
-        rune: 0x8aff2a, fur: 0x5b4030,
+        rune: wild ? 0x9dff2a : 0x8aff2a, fur: 0x5b4030, steelDark: wild ? 0x4a3b30 : 0x3f464f,
       };
+      faceSpec = { iris: wild ? 0xff5a12 : 0xe85414, irisGlow: 0.32 };
       dims = { height: wild ? 2.02 : 1.98, torsoW: 0.68, torsoD: 0.44, legFrac: 0.46, headR: 0.15, armR: 0.078, hipX: 0.16 };
       cfg.ears = { r: 0.05, len: 0.19, up: 0.2 };
       cfg.tusks = true;
       cfg.jawWide = true;
-      cfg.browAngle = -0.38;
+      cfg.browAngle = -0.34;
       cfg.kilt = true;
       if (wild) cfg.pauldronSpikesBone = true;
     }
@@ -721,11 +1099,13 @@ export function buildHeroModel(T, charLike = {}) {
 
   if (classId === 'warrior') {
     cfg.pauldrons = true;
-    cfg.cape = raceId !== 'dwarf' ? true : true;
+    cfg.cape = true;
     cfg.capeMatKey = 'primary';
     if (raceId === 'human' || raceId === 'dwarf') cfg.helmet = true;
+    if (raceId === 'human' && subId === 'empire') cfg.plume = 0xc8332b;
     if (raceId === 'vampire' || raceId === 'greenskin') { cfg.helmet = true; cfg.horns = true; }
     if (raceId === 'elf') { cfg.helmet = false; cfg.plume = palette.accent; }
+    if (raceId === 'elf' && subId === 'dark') { cfg.spikes = true; }
     if (raceId === 'greenskin' && !cfg.beard) cfg.helmet = true;
   } else if (classId === 'mage') {
     cfg.robe = true;
@@ -737,20 +1117,27 @@ export function buildHeroModel(T, charLike = {}) {
     weaponKind = 'staff';
     if (raceId === 'human' || raceId === 'elf') cfg.wizardHat = true;
     else if (raceId === 'vampire' || raceId === 'greenskin') cfg.hood = true;
-    else cfg.helmet = true;
+    else { cfg.helmet = true; cfg.hood = false; }
   } else if (classId === 'rogue') {
     cfg.hood = true;
-    cfg.mask = true;
+    cfg.mask = false; // у героев масок нет!
     cfg.helmet = false;
     cfg.wizardHat = false;
     cfg.armorPlate = false;
-    cfg.pauldrons = false;
+    cfg.pauldrons = raceId === 'elf' && subId === 'dark';
+    if (raceId === 'elf' && subId === 'dark') cfg.spikes = true;
     cfg.cape = true;
     cfg.capeLengthFactor = 0.72;
+    if (raceId === 'dwarf') {
+      // Гном-разбойник без шлема и капюшона: видны причёска, борода и кожаный обруч
+      cfg.hood = false;
+      cfg.headband = true;
+    }
     weaponKind = 'dagger';
     offhandKind = 'dagger';
   } else if (classId === 'hunter') {
-    cfg.hood = raceId !== 'greenskin';
+    cfg.hood = raceId !== 'greenskin' && raceId !== 'dwarf';
+    cfg.headband = raceId === 'dwarf' || raceId === 'greenskin';
     cfg.helmet = false;
     cfg.wizardHat = false;
     cfg.pauldrons = raceId === 'dwarf';
@@ -760,14 +1147,16 @@ export function buildHeroModel(T, charLike = {}) {
   } else if (classId === 'shaman') {
     cfg.helmet = false;
     cfg.wizardHat = false;
-    cfg.hood = raceId === 'elf';
+    // Лесной эльф-шаман — открытое лицо, обруч с камнем и лиственный воротник
+    cfg.hood = raceId === 'elf' && subId !== 'wood';
+    cfg.headband = (raceId === 'dwarf' || (raceId === 'elf' && subId === 'wood'));
     cfg.robe = raceId === 'elf';
     cfg.kilt = raceId !== 'elf';
     cfg.armorPlate = false;
     cfg.pauldrons = true;
     cfg.spikes = true;
     cfg.spikeMatBone = true;
-    cfg.cape = false;
+    cfg.cape = raceId === 'elf' && subId === 'wood';
     staffKind = 'shaman';
     weaponKind = 'shamanStaff';
   }
@@ -780,24 +1169,52 @@ export function buildHeroModel(T, charLike = {}) {
   mats.heroPrimary = mats.primary;
   mats.hair.color.setHex(palette.hair);
 
-  // Подгонка капюшона под школу/подрасу
   const runeGlow = makeMat(T, mats._list, { color: schoolColor, emissive: schoolColor, emissiveIntensity: 1.4, roughness: 0.4 });
+  const rogueHoodHex = raceId === 'human'
+    ? (subId === 'kislev' ? 0x3b2626 : subId === 'bretonnia' ? 0x381b26 : 0x262c38)
+    : raceId === 'elf' ? (subId === 'dark' ? 0x241633 : subId === 'high' ? 0x2b3f6b : 0x28452c)
+    : raceId === 'greenskin' ? 0x4b3a26 : 0x2a2236;
+
   const cfgFinal = {
     ...dims, ...cfg,
     mats,
+    torsoMat: classId === 'rogue' || classId === 'hunter' ? mats.leather : undefined,
     armorMat: mats.primary,
-    plateMat: cfg.armorPlate ? mats.steelDark : mats.primary,
-    pauldronMat: raceId === 'greenskin' && subId === 'wild_ork' ? mats.bone : (classId === 'mage' ? mats.accent : mats.steelDark),
+    plateMat: cfg.armorPlate
+      ? (raceId === 'dwarf' ? mats.steel : raceId === 'human' && subId === 'empire' ? mats.steel : mats.steelDark)
+      : mats.primary,
+    pauldronMat: raceId === 'greenskin' && subId === 'wild_ork'
+      ? mats.bone
+      : (raceId === 'elf' && subId === 'dark' ? mats.blackIron : (raceId === 'human' || raceId === 'dwarf') ? mats.steel : mats.steelDark),
+    pauldronTrim: cfg.pauldrons && (raceId === 'dwarf' || raceId === 'human' || (raceId === 'elf' && subId === 'high') || raceId === 'vampire') ? mats.gold : null,
+    pauldronRuneMat: raceId === 'dwarf' && cfg.pauldrons ? mats.rune : (classId === 'shaman' && raceId === 'greenskin' ? mats.rune : null),
     sleeveMat: cfg.robe || classId === 'mage' ? mats.cloth : (classId === 'rogue' || classId === 'hunter' ? mats.leather : mats.primary),
-    gauntletMat: classId === 'rogue' || classId === 'hunter' ? mats.leather : mats.steelDark,
+    gauntletMat: classId === 'rogue' || classId === 'hunter' || classId === 'shaman' ? mats.leather : mats.steelDark,
     bootMat: mats.leather,
     legMat: cfg.robe ? mats.cloth : (classId === 'rogue' ? mats.leather : mats.steelDark),
-    capeMat: raceId === 'vampire' ? mats.blackIron : mats.primary,
-    hoodMat: classId === 'mage' ? mats.primary : mats.cloth,
+    capeMat: raceId === 'vampire'
+      ? makeMat(T, mats._list, { color: 0x3d0e20, roughness: 0.85, side: T.DoubleSide })
+      : mats.primary,
+    hoodMat: classId === 'rogue'
+      ? makeMat(T, mats._list, { color: rogueHoodHex, roughness: 0.86, side: T.DoubleSide })
+      : classId === 'mage' ? mats.primary : mats.cloth,
     hatMat: mats.primary,
     eyeMat: mats.eye,
+    irisColor: faceSpec.iris,
+    irisGlow: faceSpec.irisGlow,
+    browTilt: raceId === 'greenskin' ? (subId === 'goblin' ? 0.28 : 0.32) : raceId === 'dwarf' ? 0.24 : raceId === 'vampire' ? 0.2 : raceId === 'elf' ? 0.12 : 0.14,
+    browThick: raceId === 'dwarf' || raceId === 'greenskin' ? 0.11 : 0.082,
+    browWidth: raceId === 'dwarf' ? 0.54 : 0.5,
+    noseWidth: subId === 'goblin' ? 0.12 : raceId === 'dwarf' ? 0.165 : raceId === 'greenskin' ? 0.16 : 0.148,
+    noseLen: subId === 'goblin' ? 0.6 : raceId === 'dwarf' ? 0.52 : 0.48,
+    mouthWidth: subId === 'goblin' ? 0.4 : raceId === 'dwarf' || raceId === 'greenskin' ? 0.37 : raceId === 'vampire' ? 0.3 : 0.34,
+    mouthYFactor: raceId === 'dwarf' ? -0.44 : -0.45,
+    teeth: raceId === 'greenskin',
+    helmetTrim: mats.gold,
+    headbandMat: classId === 'shaman' && raceId === 'elf' ? mats.gold : mats.leather,
+    headbandGem: classId === 'shaman' ? runeGlow : null,
     gemMat: classId === 'mage' || classId === 'shaman' ? runeGlow : mats.accent,
-    spikeMat: raceId === 'greenskin' || classId === 'shaman' ? mats.bone : mats.steel,
+    spikeMat: raceId === 'greenskin' || classId === 'shaman' ? mats.bone : (raceId === 'elf' && subId === 'dark' ? mats.steelDark : mats.steel),
     armorPlate: cfg.armorPlate,
   };
   // Для магов балахон цвета школы с рунным кантом, для тёмных эльфов — тёмный
@@ -810,56 +1227,213 @@ export function buildHeroModel(T, charLike = {}) {
   const extras = [];
   const extraArms = [];
   const halfD = dims.torsoD * 0.55;
+  const chestZ = (cfgFinal.armorPlate !== false ? 0.615 : 0.55) * dims.torsoD;
 
-  // Уточнения по расам, которые требуют доступа к построенной голове/телу
-  if (raceId === 'human' && subId === 'kislev' && !cfgFinal.helmet && !cfgFinal.hood && !cfgFinal.wizardHat) {
-    mesh(T, h.rig.head, G.cyl(T, h.headR * 1.25, h.headR * 1.32, 0.16, 8), mats.fur, 0, h.headR * 1.85, -0.01);
+  // ---------- Расовые и подрасные акценты брони и убора ----------
+  if (raceId === 'human' && subId === 'kislev') {
+    // Пышный меховой воротник из меховых кусков вокруг шеи
+    mesh(T, body, G.torus(T, dims.torsoW * 0.43, 0.055, 6, 12), mats.fur, 0, h.torsoLen * 0.92, 0).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const tuft = mesh(T, body, G.dodec(T, 0.058), mats.fur,
+        Math.cos(a) * dims.torsoW * 0.44, h.torsoLen * 0.89, Math.sin(a) * dims.torsoW * 0.44);
+      tuft.scale.set(1.1, 0.85, 1.0);
+    }
+    // Меховые обшлага высоких сапог (выше нижнего края ступни — пол не затрагивается)
+    for (const lg of [h.rig.legL, h.rig.legR]) {
+      if (lg) mesh(T, lg, G.torus(T, 0.095, 0.032, 5, 10), mats.fur, 0, -h.hipY * 0.47, 0).rotation.x = Math.PI / 2;
+    }
+    if (!cfgFinal.helmet && !cfgFinal.hood && !cfgFinal.wizardHat) {
+      mesh(T, h.rig.head, G.cyl(T, h.headR * 1.22, h.headR * 1.3, 0.16, 8), mats.fur, 0, h.headY + h.headR * 1.25, -0.01);
+      mesh(T, h.rig.head, G.cyl(T, h.headR * 1.31, h.headR * 1.32, 0.04, 8), mats.goldDark, 0, h.headY + h.headR * 1.0, -0.01);
+    }
   }
-  if (raceId === 'elf' && subId === 'high' && !cfgFinal.wizardHat) {
-    const circ = mesh(T, h.rig.head, G.torus(T, h.headR * 1.12, 0.012, 5, 16), mats.gold, 0, h.headR * 1.45, 0);
-    circ.rotation.x = Math.PI / 2 - 0.12;
+  if (raceId === 'human' && subId === 'empire' && (classId === 'warrior' || classId === 'hunter')) {
+    // Золотой крест Империи на нагруднике
+    mesh(T, body, G.box(T, 1, 1, 1), mats.gold, 0, h.torsoLen * 0.66, chestZ + 0.01).scale.set(0.028, 0.17, 0.02);
+    mesh(T, body, G.box(T, 1, 1, 1), mats.gold, 0, h.torsoLen * 0.69, chestZ + 0.012).scale.set(0.12, 0.028, 0.02);
+  }
+  if (raceId === 'human' && subId === 'bretonnia' && cfgFinal.armorPlate) {
+    // Гербовый шеврон Бретоннии на сюрко/латах
+    const chL = mesh(T, body, G.box(T, 1, 1, 1), mats.gold, -0.055, h.torsoLen * 0.65, chestZ + 0.012);
+    chL.scale.set(0.028, 0.15, 0.02); chL.rotation.z = -0.55;
+    const chR = mesh(T, body, G.box(T, 1, 1, 1), mats.gold, 0.055, h.torsoLen * 0.65, chestZ + 0.012);
+    chR.scale.set(0.028, 0.15, 0.02); chR.rotation.z = 0.55;
+  }
+  if (raceId === 'dwarf') {
+    // Квадратная золотая/бронзовая кованая окантовка кирасы
+    if (cfgFinal.armorPlate) {
+      for (const side of [-1, 1]) {
+        mesh(T, body, G.box(T, 1, 1, 1), mats.goldDark, side * dims.torsoW * 0.27, h.torsoLen * 0.6, chestZ + 0.004)
+          .scale.set(0.026, h.torsoLen * 0.38, 0.02);
+      }
+      mesh(T, body, G.box(T, 1, 1, 1), mats.gold, 0, h.torsoLen * 0.78, chestZ + 0.006).scale.set(dims.torsoW * 0.56, 0.028, 0.02);
+      // Рунная полоса на центре кирасы
+      mesh(T, body, G.box(T, 1, 1, 1), mats.rune, 0, h.torsoLen * 0.55, chestZ + 0.012, false).scale.set(0.035, 0.11, 0.016);
+    }
+    if (subId === 'blackbeard') {
+      // Тёмные железные цепи на поясе и груди у чернобородых
+      for (let i = -1; i <= 1; i++) {
+        const link = mesh(T, body, G.torus(T, 0.03, 0.01, 4, 8), mats.blackIron, i * 0.06, h.torsoLen * 0.21 - Math.abs(i) * 0.012, chestZ + 0.01);
+        link.rotation.y = i % 2 ? Math.PI / 2 : 0;
+      }
+    }
+  }
+  if (raceId === 'vampire') {
+    // Серебряная роза с пряжкой на груди
+    mesh(T, body, G.torus(T, 0.045, 0.01, 5, 10), mats.gold, 0, h.torsoLen * 0.78, chestZ + 0.01);
+    mesh(T, body, G.dodec(T, 0.036), mats.steelBright, 0, h.torsoLen * 0.78, chestZ + 0.014).scale.z = 0.6;
+    if (subId === 'poison') {
+      // Ядовито-зелёные и фиолетовые ампулы на поясе
+      const vialMat = makeMat(T, mats._list, { color: 0x62ff7a, emissive: 0x35e84f, emissiveIntensity: 0.9, roughness: 0.3 });
+      for (let i = 0; i < 3; i++) {
+        mesh(T, body, G.cyl(T, 0.018, 0.018, 0.085, 6), vialMat, dims.torsoW * (0.28 + i * 0.075), h.torsoLen * 0.17, chestZ * 0.85).rotation.z = -0.15;
+        mesh(T, body, G.box(T, 0.024, 0.018, 0.024), mats.bone, dims.torsoW * (0.28 + i * 0.075), h.torsoLen * 0.21, chestZ * 0.85, false);
+      }
+    } else if (subId === 'necronomicon') {
+      // Гримуар на поясе с оком-эмблемой
+      const bk = group(T, body, -dims.torsoW * 0.44, h.torsoLen * 0.16, chestZ * 0.85);
+      bk.rotation.z = 0.15;
+      mesh(T, bk, G.box(T, 0.13, 0.17, 0.05), mats.blackIron, 0, 0, 0);
+      mesh(T, bk, G.box(T, 0.115, 0.15, 0.052), mats.bone, 0.006, 0, 0);
+      mesh(T, bk, G.oct(T, 0.026), mats.rune, -0.01, 0, 0.03, false).scale.z = 0.4;
+    } else {
+      // Кубок жажды крови у пояса
+      mesh(T, body, G.cyl(T, 0.036, 0.022, 0.06, 6), mats.gold, -dims.torsoW * 0.44, h.torsoLen * 0.17, chestZ * 0.85);
+      mesh(T, body, G.sph(T, 0.024, 5, 4), mats.rune, -dims.torsoW * 0.44, h.torsoLen * 0.2, chestZ * 0.85, false);
+    }
+  }
+  if (raceId === 'elf') {
+    if (subId === 'high' && !cfgFinal.wizardHat && !cfgFinal.hood) {
+      const circ = mesh(T, h.rig.head, G.torus(T, h.headR * 1.1, 0.012, 5, 16), mats.gold, 0, h.headR * 1.45, 0);
+      circ.rotation.x = Math.PI / 2 - 0.12;
+      mesh(T, h.rig.head, G.oct(T, h.headR * 0.11), mats.rune, 0, h.headY + h.headR * 0.82, h.headR * 1.06, false).scale.z = 0.5;
+    }
+    if (subId === 'dark') {
+      for (const side of [-1, 1]) {
+        const earRing = mesh(T, h.rig.head, G.torus(T, 0.018, 0.005, 4, 8), mats.gold, side * h.headR * 1.06, h.headY - h.headR * 0.02, h.headR * 0.08);
+        earRing.rotation.y = Math.PI / 2;
+      }
+    }
+    if (subId === 'wood') {
+      // Лиственный воротник из зелёных листьев вокруг плеч и лиственный узор на плаще
+      const leafMatW = makeMat(T, mats._list, { color: 0x55a83e, roughness: 0.74, side: T.DoubleSide, emissive: 0x12380c, emissiveIntensity: 0.25 });
+      const leafMatGold = makeMat(T, mats._list, { color: 0x9ec44b, roughness: 0.72, side: T.DoubleSide });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.2;
+        const lf = mesh(T, body, G.sph(T, 1, 6, 4), i % 2 ? leafMatW : leafMatGold,
+          Math.cos(a) * dims.torsoW * 0.48, h.torsoLen * 0.87 + (i % 2) * 0.02, Math.sin(a) * dims.torsoD * 0.55, false);
+        lf.scale.set(0.075, 0.018, 0.036);
+        lf.rotation.set(0.2, -a, Math.sin(a) * 0.4);
+      }
+      if (h.rig.cape) {
+        for (let i = 0; i < 5; i++) {
+          const cl = mesh(T, h.rig.cape, G.oct(T, 0.045), i % 2 ? mats.accent : leafMatW,
+            ((i % 2) ? 0.12 : -0.12) * (1 - i * 0.1), -0.22 - i * 0.2, -0.026, false);
+          cl.scale.set(0.75, 1.5, 0.22);
+          cl.rotation.z = (i % 2 ? -1 : 1) * 0.45;
+        }
+      }
+    }
   }
   if (raceId === 'greenskin' && subId === 'wild_ork') {
-    // Боевые раскрасы и амулет из зубов
+    // Маска-череп НА ЛБУ (высоко над бровями, лицо и клыки открыты), раскрасы и перья
+    addSkull(T, h.rig.head, mats, 0, h.headY + h.headR * 0.94, h.headR * 0.78, 0.66);
+    const paintMat = makeMat(T, mats._list, { color: 0xc93022, roughness: 0.8 });
+    for (const side of [-1, 1]) {
+      const bar = mesh(T, h.rig.head, G.box(T, 1, 1, 1), paintMat, side * h.headR * 0.67, h.headY - h.headR * 0.06, h.headR * 0.76, false);
+      bar.scale.set(0.032 * h.headR / 0.15 * 1.0, 0.2 * h.headR, 0.05 * h.headR);
+      bar.rotation.z = side * 0.35;
+    }
     mesh(T, body, G.box(T, dims.torsoW * 0.75, 0.035, 0.02), mats.bone, 0, h.torsoLen * 0.62, halfD + 0.03).rotation.z = 0.4;
     mesh(T, body, G.box(T, dims.torsoW * 0.75, 0.035, 0.02), mats.bone, 0, h.torsoLen * 0.52, halfD + 0.03).rotation.z = 0.4;
     addBoneNecklace(T, body, mats, h.torsoLen * 0.78, halfD + 0.035, 0.18);
+    for (let i = 0; i < 3; i++) {
+      const fe = mesh(T, h.rig.head, G.cone(T, 0.024, 0.26, 4), i === 1 ? mats.rune : mats.accent, -h.headR * 1.1 - i * 0.02, h.headY + h.headR * 0.85, -h.headR * 0.2, false);
+      fe.rotation.z = 0.35 + i * 0.18;
+      fe.scale.z = 0.35;
+    }
   }
-  if (raceId === 'greenskin' && subId === 'goblin') {
-    // Хитрый удлинённый нос и кривые зубы
-    const gn = mesh(T, h.rig.head, G.cone(T, 0.03, 0.14, 4), mats.skin, 0, h.headR * 0.8, h.headR * 1.22);
-    gn.rotation.x = Math.PI * 0.56;
+
+  // ---------- Классовые детали костюма ----------
+  if (classId === 'mage') {
+    // Длинные рукава с золотыми манжетами, пояс с сумкой и книгой заклинаний
+    for (const ag of [armL, armR]) {
+      const cuff = mesh(T, ag, G.torus(T, dims.armR * 0.82, 0.012, 5, 10), mats.gold, 0, -h.armLen * 0.91, 0.01);
+      cuff.rotation.x = Math.PI / 2;
+    }
+    mesh(T, body, G.dodec(T, 0.065), mats.leather, dims.torsoW * 0.46, h.torsoLen * 0.13, chestZ * 0.78).scale.set(1, 1.15, 0.85);
+    const bk = group(T, body, -dims.torsoW * 0.45, h.torsoLen * 0.15, chestZ * 0.82);
+    bk.rotation.z = 0.12;
+    mesh(T, bk, G.box(T, 0.11, 0.15, 0.045), mats.leather, 0, 0, 0);
+    mesh(T, bk, G.box(T, 0.095, 0.13, 0.048), mats.bone, 0.006, 0, 0);
+    mesh(T, bk, G.box(T, 0.028, 0.018, 0.055), mats.gold, -0.02, 0, 0);
+    // Светящиеся руны школы на подоле мантии
+    for (let i = -1; i <= 1; i++) {
+      const rm = mesh(T, body, G.oct(T, 0.028), runeGlow, i * dims.torsoW * 0.24, -h.hipY * 0.3, dims.torsoW * 0.55, false);
+      rm.scale.set(0.8, 1.4, 0.3);
+    }
+  } else if (classId === 'rogue') {
+    // Перекрестные кожаные ремешки с золотой пряжкой поверх тёмной кожаной куртки
+    const strapMat = makeMat(T, mats._list, { color: 0x241811, roughness: 0.88 });
+    for (const dir of [-1, 1]) {
+      const st = mesh(T, body, G.box(T, 1, 1, 1), strapMat, 0, h.torsoLen * 0.56, chestZ + 0.012);
+      st.scale.set(0.042, h.torsoLen * 0.86, 0.026);
+      st.rotation.z = dir * 0.58;
+    }
+    mesh(T, body, G.box(T, 1, 1, 1), mats.gold, 0, h.torsoLen * 0.56, chestZ + 0.03).scale.set(0.065, 0.06, 0.025);
   }
 
   let weaponPivot = null, offhandPivot = null, bowPivot = null;
   let basePivotX = 1.05;
 
   if (classId === 'warrior') {
-    const sw = makeSword(T, mats, {
-      length: raceId === 'dwarf' ? 0.88 : 1.12, bladeW: 0.105,
-      guardMat: mats.gold, gripMat: mats.leather,
-    });
+    const isDwarf = raceId === 'dwarf';
+    const sw = isDwarf
+      ? makeRuneHammer(T, mats, { scale: 1.06 })
+      : makeSword(T, mats, {
+          length: 1.12, bladeW: 0.105,
+          bladeMat: raceId === 'elf' && subId === 'high' ? mats.steelBright : mats.steel,
+          guardMat: mats.gold, gripMat: mats.leather,
+        });
     const w = attachWeapon(T, armR, h.armLen, sw, { pivotX: 1.05 });
     weaponPivot = w.pivot;
     basePivotX = w.basePivotX;
+    if (isDwarf) weaponKind = 'hammer';
     // Щит на левой руке — отдельная группа, повёрнутая плоскостью наружу
     const shieldHolder = group(T, armL, -0.11, -h.armLen * 0.6, 0.09);
     shieldHolder.rotation.y = -Math.PI / 2;
-    const sh = makeShield(T, mats, { scale: raceId === 'dwarf' ? 0.92 : 0.86, faceMat: mats.primary, bossMat: mats.gold });
+    const sh = makeShield(T, mats, { scale: isDwarf ? 0.94 : 0.86, faceMat: mats.primary, bossMat: mats.gold });
+    if (raceId === 'human' && subId === 'empire') {
+      mesh(T, sh, G.box(T, 0.035, 0.42, 0.02), mats.gold, 0, 0.02, 0.072, false);
+      mesh(T, sh, G.box(T, 0.28, 0.035, 0.02), mats.gold, 0, 0.1, 0.072, false);
+    } else if (raceId === 'dwarf') {
+      // Рунные вертикальные планки на гномьем щите
+      for (const sx of [-0.13, 0.13]) mesh(T, sh, G.box(T, 0.025, 0.36, 0.02), mats.goldDark, sx, 0.04, 0.07, false);
+    }
     shieldHolder.add(sh);
     h.rig.shield = shieldHolder;
   } else if (classId === 'mage' || classId === 'shaman') {
-    const st = makeStaff(T, mats, {
-      kind: staffKind === 'shaman' ? 'shaman' : 'mage',
-      color: classId === 'shaman' && raceId === 'greenskin' ? (SCHOOL_COLORS.greenskin) : schoolColor,
-    });
+    const isWoodElfShaman = raceId === 'elf' && subId === 'wood' && classId === 'shaman';
+    const st = isWoodElfShaman
+      ? buildBranchStaff(T, mats)
+      : makeStaff(T, mats, {
+          kind: staffKind === 'shaman' ? 'shaman' : 'mage',
+          color: classId === 'shaman' && raceId === 'greenskin' ? SCHOOL_COLORS.greenskin : schoolColor,
+        });
     st.scale.setScalar(Math.min(1.25, Math.max(0.55, (handWorldY(h) - 0.03) / 0.63)));
-    const w = attachWeapon(T, armR, h.armLen, st, { pivotX: 0.34 });
+    const w = attachWeapon(T, armR, h.armLen, st, { pivotX: 0.16, x: 0.045, z: 0.03, rotZ: -0.14 });
     weaponPivot = w.pivot;
     basePivotX = w.basePivotX;
     weaponPivot.userData.isStaff = true;
     weaponPivot.userData.orbMat = st.userData.orbMat;
-    if (classId === 'shaman') addBoneNecklace(T, body, mats, h.torsoLen * 0.75, halfD + 0.04, 0.17);
+    if (isWoodElfShaman) weaponPivot.userData.branchStaff = st;
+    if (classId === 'shaman' && !isWoodElfShaman) {
+      addBoneNecklace(T, body, mats, h.torsoLen * 0.75, halfD + 0.04, 0.17);
+    } else if (isWoodElfShaman) {
+      // Лесной амулет из золотого семени и листьев вместо черепов
+      mesh(T, body, G.ico(T, 0.032, 0), mats.gold, 0, h.torsoLen * 0.68, chestZ + 0.02, false).scale.y = 1.4;
+    }
   } else if (classId === 'rogue') {
     const d1 = makeDagger(T, mats, { glowMat: mats.steelBright });
     const w1 = attachWeapon(T, armR, h.armLen, d1, { pivotX: 1.1 });
@@ -868,8 +1442,6 @@ export function buildHeroModel(T, charLike = {}) {
     const d2 = makeDagger(T, mats, { glowMat: mats.steelBright });
     const w2 = attachWeapon(T, armL, h.armLen, d2, { pivotX: 1.1 });
     offhandPivot = w2.pivot;
-    // Поясная маска/пряжка и воротник-зашита
-    mesh(T, body, G.box(T, 0.05, 0.18, 0.03), mats.leather, 0, h.torsoLen * 0.4, halfD + 0.02).rotation.z = 0.5;
   } else if (classId === 'hunter') {
     const bow = makeBow(T, mats);
     bow.scale.setScalar(Math.min(1.08, Math.max(0.5, (handWorldY(h) - 0.03) / 0.76)));
@@ -886,13 +1458,13 @@ export function buildHeroModel(T, charLike = {}) {
 
   // Экипировочные блестящие дополнения
   if (eq.armor) {
-    mesh(T, body, G.box(T, dims.torsoW * 0.72, 0.035, 0.03), mats.gold, 0, h.torsoLen * 0.78, halfD + 0.03, false);
+    mesh(T, body, G.box(T, dims.torsoW * 0.72, 0.035, 0.03), mats.gold, 0, h.torsoLen * 0.78, chestZ + 0.03, false);
   }
   if (eq.helmet) {
-    mesh(T, h.rig.head, G.box(T, h.headR * 2.1, 0.03, 0.03), mats.gold, 0, h.headR * 1.5, h.headR * 1.05, false);
+    mesh(T, h.rig.head, G.box(T, h.headR * 2.1, 0.03, 0.03), mats.gold, 0, h.headY + h.headR * 0.72, h.headR * 1.02, false);
   }
   if (eq.trinket || eq.ring) {
-    mesh(T, body, G.ico(T, 0.035, 0), runeGlow, 0, h.torsoLen * 0.52, halfD + 0.05, false);
+    mesh(T, body, G.ico(T, 0.035, 0), runeGlow, 0, h.torsoLen * 0.52, chestZ + 0.04, false);
   }
 
   return finalizeModel(T, h, mats, {
@@ -933,6 +1505,8 @@ function finalizeModel(T, h, mats, extra) {
     inner: h.inner,
     rig: h.rig,
     mats: mats._list || mats,
+    materials: mats._list || mats,
+    faceParts: h.faceParts || extra.faceParts || [],
     height,
     totalHeight: height,
     headTopY,
@@ -956,7 +1530,7 @@ function addSkull(T, parent, mats, x, y, z, s = 1) {
   const g = group(T, parent, x, y, z);
   const cr = mesh(T, g, G.sph(T, 0.09 * s, 7, 5), mats.bone, 0, 0.02 * s, 0);
   cr.scale.set(1, 1.05, 0.95);
-  mesh(T, g, G.box(T, 0.12 * s, 0.07 * s, 0.1 * s), mats.bone, 0, -0.065 * s, 0.015 * s);
+  mesh(T, g, G.box(T, 0.1 * s, 0.06 * s, 0.1 * s), mats.bone, 0, -0.062 * s, 0.025 * s);
   for (const side of [-1, 1]) {
     mesh(T, g, G.sph(T, 0.024 * s, 5, 4), mats.blackIron, side * 0.034 * s, 0.025 * s, 0.08 * s, false);
   }
@@ -1089,9 +1663,20 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
       mats, height: 1.9, torsoW: 0.48, torsoD: 0.31, legFrac: 0.46, headR: 0.115, armR: 0.047,
       robe: true, hood: true, mask: false, armorPlate: false, pauldrons: false, cape: false,
       sleeveMat: mats.cloth, legMat: mats.cloth, hoodMat: mats.primary, gemMat: mats.rune,
+      irisColor: 0xb84dff, irisGlow: 0.45, browTilt: 0.22,
     });
-    // Рваные лохмотья и амулет Хаоса
-    addChaosAmulet(T, h.rig.body, mats, 0, h.torsoLen * 0.62, 0.19, 0.9);
+    // Рваные лохмотья, амулет Хаоса, верёвочный пояс и алые ритуальные пятна
+    addChaosAmulet(T, h.rig.body, mats, 0, h.torsoLen * 0.62, 0.185, 0.9);
+    const ropeMat = makeMat(T, list, { color: 0xb49a68, roughness: 0.95 });
+    mesh(T, h.rig.body, G.torus(T, 0.225, 0.018, 5, 14), ropeMat, 0, h.torsoLen * 0.21, 0).rotation.x = Math.PI / 2;
+    mesh(T, h.rig.body, G.cyl(T, 0.016, 0.014, 0.2, 5), ropeMat, 0.06, h.torsoLen * 0.13, 0.17).rotation.z = 0.15;
+    const stainMat = makeMat(T, list, { color: 0x7d1424, roughness: 0.9 });
+    for (let i = 0; i < 3; i++) {
+      const st = mesh(T, h.rig.body, G.oct(T, 0.035), stainMat, (i - 1) * 0.09, -h.hipY * (0.2 + i * 0.08), 0.22, false);
+      st.scale.set(1.2, 1.6, 0.25);
+    }
+    // Фолиант на поясе слева
+    mesh(T, h.rig.body, G.box(T, 0.09, 0.12, 0.045), mats.blackIron, -0.21, h.torsoLen * 0.18, 0.1).rotation.y = 0.5;
     for (let i = -2; i <= 2; i++) {
       const strip = mesh(T, h.rig.body, G.box(T, 0.09, 0.55, 0.025), mats.cloth, i * 0.1, h.hipY * 0.42, -0.17);
       strip.rotation.z = i * 0.05;
@@ -1113,15 +1698,17 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
     });
     h = buildHumanoid(T, {
       mats, height: 2.04, torsoW: 0.64, torsoD: 0.42, legFrac: 0.47, headR: 0.128, armR: 0.07,
-      armorPlate: true, pauldrons: true, pauldronSize: 0.19, spikes: true, helmet: true, horns: true,
+      armorPlate: true, pauldrons: true, pauldronSize: 0.19, spikes: true, extraSpikes: true, helmet: true, horns: true,
       hair: false, cape: true, capeMat: mats.cloth, plateMat: mats.steelDark, pauldronMat: mats.blackIron,
+      pauldronTrim: mats.goldDark, helmetTrim: mats.goldDark, browColor: 0x171216, irisColor: 0xe82c1c, irisGlow: 0.4,
+      browTilt: 0.28, browThick: 0.095, mouthWidth: 0.37, teeth: true,
       sleeveMat: mats.blackIron, gauntletMat: mats.blackIron, legMat: mats.blackIron, gemMat: mats.rune,
     });
-    // Набедренники и рунный знак Хаоса
+    // Набедренники и рунный знак Хаоса на груди
     for (const side of [-1, 1]) {
       mesh(T, h.rig.body, G.box(T, 0.17, 0.34, 0.32), mats.blackIron, side * 0.23, -0.14, 0).rotation.z = side * 0.1;
     }
-    addChaosAmulet(T, h.rig.body, mats, 0, h.torsoLen * 0.62, 0.24, 1.1);
+    addChaosAmulet(T, h.rig.body, mats, 0, h.torsoLen * 0.62, 0.268, 1.15);
     const gs = makeSword(T, mats, { length: 1.48, bladeW: 0.15, bladeMat: mats.steelDark, glowMat: mats.rune, horns: true, guardMat: mats.blackIron });
     const w = attachWeapon(T, h.rig.armR, h.armLen, gs, { pivotX: 1.0 });
     weaponPivot = w.pivot; basePivotX = w.basePivotX;
@@ -1137,12 +1724,21 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
     h = buildHumanoid(T, {
       mats, height: 2.02, torsoW: 0.44, torsoD: 0.28, legFrac: 0.5, headR: 0.116, armR: 0.045,
       armorPlate: false, pauldrons: false, hair: true, longHair: true, cape: false,
+      irisColor: 0xee38b0, irisGlow: 0.45, browTilt: 0.2,
       sleeveMat: mats.skin, gauntletMat: mats.goldDark, legMat: mats.skin, bootMat: mats.blackIron,
     });
     // Изогнутые рога и золотой ошейник с шипами
     for (const side of [-1, 1]) {
       segBetween(T, h.rig.head, mats.goldDark, [side * 0.08, 0.2, -0.02], [side * 0.26, 0.33, -0.08], 0.038, 0.024);
       segBetween(T, h.rig.head, mats.gold, [side * 0.26, 0.33, -0.08], [side * 0.33, 0.52, 0.04], 0.024, 0.006);
+    }
+    // Асимметричный хитиновый панцирь-плечо справа с золотыми шипами
+    const shell = mesh(T, h.rig.body, G.dodec(T, 0.15), mats.clawMat, 0.27, h.shoulderY + 0.06, 0);
+    shell.scale.set(1.2, 0.82, 1.1);
+    shell.rotation.z = -0.25;
+    for (let i = 0; i < 3; i++) {
+      const sp = mesh(T, h.rig.body, G.cone(T, 0.03, 0.2, 5), mats.gold, 0.22 + i * 0.06, h.shoulderY + 0.19, -0.04 + i * 0.04);
+      sp.rotation.z = -0.4 - i * 0.2;
     }
     const collar = mesh(T, h.rig.body, G.torus(T, 0.17, 0.025, 6, 14), mats.gold, 0, h.torsoLen - 0.03, 0);
     collar.rotation.x = Math.PI / 2;
@@ -1170,30 +1766,31 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
       armorPlate: false, pauldrons: false, hair: false, kilt: true, kiltMat: mats.leather,
       sleeveMat: mats.skin, gauntletMat: mats.skin, handMat: mats.skin, legMat: mats.skin,
       torsoMat: mats.skin, gemMat: mats.skin, skinMat: mats.skin,
+      irisColor: 0xc8f02e, irisGlow: 0.38, browTilt: 0.3, browThick: 0.1,
+      mouthWidth: 0.58, mouthHeight: 0.14, mouthColor: 0x26120e, teeth: true,
     });
-    // Огромное вздутое брюхо и горб
-    const belly = mesh(T, h.rig.body, G.sph(T, 0.44, 10, 8), bellyMat, 0, h.torsoLen * 0.36, 0.16);
-    belly.scale.set(1.12, 0.95, 0.95);
-    const hump = mesh(T, h.rig.body, G.sph(T, 0.3, 8, 6), mats.skin, 0.08, h.torsoLen * 0.72, -0.24);
+    // Непропорционально вздутое ОДНОБОКОЕ брюхо и горб
+    const belly = mesh(T, h.rig.body, G.sph(T, 0.44, 10, 8), bellyMat, 0.1, h.torsoLen * 0.34, 0.16);
+    belly.scale.set(1.18, 0.98, 0.98);
+    const hump = mesh(T, h.rig.body, G.sph(T, 0.3, 8, 6), mats.skin, 0.12, h.torsoLen * 0.72, -0.24);
     hump.scale.set(1.1, 1, 0.9);
-    // Гнойные нарывы и обнажённые рёбра
-    const sores = [[-0.24, 0.3, 0.47], [0.2, 0.16, 0.5], [0.3, 0.52, 0.38], [-0.15, -0.05, 0.48]];
+    // Гнойные нарывы и пустулы на плече и брюхе
+    const sores = [[-0.24, 0.3, 0.47], [0.2, 0.16, 0.5], [0.3, 0.52, 0.38], [-0.15, -0.05, 0.48],
+      [0.36, 0.78, 0.14], [-0.34, 0.74, 0.12], [0.08, 0.06, 0.55], [0.28, -0.06, 0.5]];
     for (const [sx, sy, sz] of sores) {
       mesh(T, h.rig.body, G.sph(T, 0.05, 6, 5), soreMat, sx, h.torsoLen * 0.4 + sy * 0.5, sz, false);
     }
+    // Пустула на щеке сбоку от глаза (вне лучей глаз/брови/носа/рта)
+    mesh(T, h.rig.head, G.sph(T, 0.028, 6, 5), soreMat, -0.118, h.headY - h.headR * 0.32, 0.095, false);
     for (let i = 0; i < 3; i++) {
       const rib = mesh(T, h.rig.body, G.torus(T, 0.13, 0.016, 4, 10, Math.PI * 0.9), mats.bone, -0.32, h.torsoLen * (0.3 + i * 0.16), 0.22);
       rib.rotation.y = Math.PI / 2 - 0.35;
       rib.rotation.z = -0.4;
     }
-    // Один большой рог и обломанный второй, кривая пасть
-    segBetween(T, h.rig.head, mats.bone, [-0.11, 0.2, 0], [-0.3, 0.36, 0.05], 0.055, 0.032);
-    segBetween(T, h.rig.head, mats.bone, [-0.3, 0.36, 0.05], [-0.34, 0.55, 0.12], 0.032, 0.008);
-    mesh(T, h.rig.head, G.cone(T, 0.035, 0.09, 5), mats.bone, 0.11, 0.21, 0).rotation.z = -0.4;
-    mesh(T, h.rig.head, G.box(T, 0.2, 0.075, 0.06), mats.darkFace, 0, 0.09, 0.135);
-    for (let i = -2; i <= 2; i++) {
-      mesh(T, h.rig.head, G.cone(T, 0.013, 0.04, 4), mats.bone, i * 0.036, 0.115, 0.165, false);
-    }
+    // Один большой рог и обломанный второй (голова/пасть формируются общим лицом с зубами)
+    segBetween(T, h.rig.head, mats.bone, [-0.11, h.headY + 0.06, 0], [-0.3, h.headY + 0.22, 0.05], 0.055, 0.032);
+    segBetween(T, h.rig.head, mats.bone, [-0.3, h.headY + 0.22, 0.05], [-0.34, h.headY + 0.42, 0.12], 0.032, 0.008);
+    mesh(T, h.rig.head, G.cone(T, 0.035, 0.09, 5), mats.bone, 0.11, h.headY + 0.11, -0.01).rotation.z = -0.4;
     const cleaver = makeCleaver(T, mats, { scale: 1.35 });
     const w = attachWeapon(T, h.rig.armR, h.armLen, cleaver, { pivotX: 1.05 });
     weaponPivot = w.pivot; basePivotX = w.basePivotX;
@@ -1212,15 +1809,21 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
     });
     h = buildHumanoid(T, {
       mats, height: 2.12, torsoW: 0.74, torsoD: 0.48, legFrac: 0.47, headR: 0.135, armR: 0.082,
-      armorPlate: true, pauldrons: true, pauldronSize: 0.21, spikes: true, helmet: true, horns: true,
+      armorPlate: true, pauldrons: true, pauldronSize: 0.21, spikes: true, extraSpikes: true, helmet: true, horns: true,
+      plume: 0xd6221c, pauldronTrim: mats.goldDark, browColor: 0x2a1410, irisColor: 0xf22016, irisGlow: 0.5,
+      browTilt: 0.34, browThick: 0.11, teeth: true, mouthWidth: 0.4,
       hair: false, kilt: true, kiltMat: mats.fur, plateMat: mats.primary, pauldronMat: mats.blackIron,
       sleeveMat: mats.primary, gauntletMat: mats.blackIron, legMat: mats.blackIron, cape: true, capeMat: mats.fur, capeLength: 1.1,
       gemMat: mats.rune,
     });
-    // Меховой воротник-шкуры и черепа на поясе
+    // Меховой воротник-шкуры, черепа на поясе и чёрные цепи
     mesh(T, h.rig.body, G.torus(T, 0.33, 0.1, 6, 10), mats.fur, 0, h.torsoLen * 0.86, -0.02).rotation.x = Math.PI / 2;
     for (const sx of [-0.18, 0, 0.18]) addSkull(T, h.rig.body, mats, sx, h.torsoLen * 0.16, 0.28, 0.75);
-    const ax = makeAxe(T, mats, { size: 1.38, double: false, bladeMat: mats.steel, runeMat: mats.rune });
+    for (let i = -3; i <= 3; i++) {
+      const ch = mesh(T, h.rig.body, G.torus(T, 0.032, 0.011, 4, 8), mats.blackIron, i * 0.065, h.torsoLen * 0.27 - (3 - Math.abs(i)) * 0.012, 0.3);
+      ch.rotation.y = i % 2 ? Math.PI / 2 : 0;
+    }
+    const ax = makeAxe(T, mats, { size: 1.38, double: true, bladeMat: mats.steel, runeMat: mats.rune });
     const w = attachWeapon(T, h.rig.armR, h.armLen, ax, { pivotX: 1.05 });
     weaponPivot = w.pivot; basePivotX = w.basePivotX;
     return finish({ weaponKind: 'axe', weaponReach: 1.55, schoolColor: 0xff2e1f });
@@ -1236,21 +1839,46 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
       robe: true, armorPlate: false, pauldrons: true, pauldronSize: 0.14, pauldronMat: mats.gold,
       helmet: true, helmetMat: mats.gold, crownSpikes: true, hair: false, cape: true, capeMat: mats.cloth,
       sleeveMat: mats.primary, gauntletMat: mats.goldDark, legMat: mats.cloth, gemMat: mats.rune,
+      irisColor: 0x18c8ff, irisGlow: 0.5, browTilt: 0.2, helmetTrim: mats.gold,
     });
+    // Шахматно-ромбический узор синего и золота на накидке (ромбы на спине плаща)
+    for (let row = 0; row < 4; row++) {
+      for (let col = -2; col <= 2; col++) {
+        const dm = mesh(T, h.rig.cape, G.box(T, 1, 1, 1), (row + col) % 2 === 0 ? mats.gold : mats.rune,
+          col * 0.12 + (row % 2) * 0.06, -0.18 - row * 0.24, -0.022, false);
+        dm.scale.set(0.075, 0.075, 0.015);
+        dm.rotation.z = Math.PI / 4;
+      }
+    }
     mesh(T, h.rig.body, G.cyl(T, 0.26, 0.22, 0.05, 8), mats.gold, 0, h.torsoLen * 0.22, 0).scale.z = 0.72;
+    mesh(T, h.rig.body, G.oct(T, 0.09), mats.gold, 0, h.torsoLen * 0.76, 0.178, false).scale.set(1, 1.3, 0.35);
+    mesh(T, h.rig.body, G.oct(T, 0.05), mats.rune, 0, h.torsoLen * 0.76, 0.195, false).scale.set(1, 1.3, 0.35);
+    for (const side of [-1, 1]) {
+      mesh(T, h.rig.body, G.box(T, 0.024, 0.42, 0.02), mats.gold, side * 0.11, h.torsoLen * 0.6, 0.17).rotation.z = side * 0.08;
+    }
     const st = makeStaff(T, mats, { kind: 'chaos', color: 0x55c8ff });
     fitStaffLocal(st, h);
-    const w = attachWeapon(T, h.rig.armR, h.armLen, st, { pivotX: 0.34 });
+    const w = attachWeapon(T, h.rig.armR, h.armLen, st, { pivotX: 0.16, x: 0.045, z: 0.03, rotZ: -0.14 });
     weaponPivot = w.pivot; basePivotX = w.basePivotX;
     weaponPivot.userData.isStaff = true;
     staffMode = true;
-    // Парящие руны над плечами
+    // Светящиеся магические кольца на запястьях
+    for (const ag of [h.rig.armL, h.rig.armR]) {
+      mesh(T, ag, G.torus(T, 0.068, 0.012, 5, 12), mats.rune, 0, -h.armLen * 0.86, 0.01, false).rotation.x = Math.PI / 2;
+    }
+    // Парящие руны и парящий гримуар Тзинча над плечами
     const orbit = group(T, h.rig.body, 0, h.torsoLen + 0.32, 0);
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
       const rg = group(T, orbit, Math.cos(a) * 0.62, (i % 2) * 0.1, Math.sin(a) * 0.62);
-      mesh(T, rg, G.torus(T, 0.1, 0.014, 4, 10), mats.gold, 0, 0, 0);
-      mesh(T, rg, G.oct(T, 0.065), mats.rune, 0, 0, 0, false);
+      if (i === 0) {
+        mesh(T, rg, G.box(T, 0.18, 0.24, 0.05), mats.primary, 0, 0, 0);
+        mesh(T, rg, G.box(T, 0.16, 0.21, 0.052), mats.bone, 0, 0, 0);
+        mesh(T, rg, G.oct(T, 0.04), mats.rune, 0, 0, 0.032, false).scale.z = 0.4;
+      } else {
+        mesh(T, rg, G.torus(T, 0.1, 0.014, 4, 10), mats.gold, 0, 0, 0);
+        mesh(T, rg, G.oct(T, 0.065), mats.rune, 0, 0, 0, false);
+      }
     }
     extras.push({ kind: 'spin', obj: orbit, speed: 1.25, axis: 'y' });
     return finish({ caster: true, staffMode: true, weaponKind: 'staff', schoolColor: 0x55c8ff });
@@ -1269,16 +1897,29 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
       robe: true, armorPlate: true, pauldrons: true, pauldronSize: 0.19, spikes: true, spikeMat: mats.gold,
       helmet: true, helmetMat: mats.gold, crownSpikes: true, hair: false, cape: true, capeMat: mats.primary, capeLength: 1.55,
       sleeveMat: mats.primary, plateMat: mats.primary, legMat: mats.cloth, gemMat: mats.rune,
+      irisColor: 0x2ce8d8, irisGlow: 0.5, browTilt: 0.2, helmetTrim: mats.rune,
     });
-    // Звериный клюв Тзинча и глаза на наплечниках
-    const beak = mesh(T, h.rig.head, G.cone(T, 0.075, 0.34, 5), mats.gold, 0, h.headR * 0.72, h.headR * 1.25);
-    beak.rotation.x = Math.PI * 0.62;
+    // Небольшой птичий клюв-украшение шлема ВЫШЕ линии бровей (глаза и брови открыты)
+    const beak = mesh(T, h.rig.head, G.cone(T, 0.05, 0.24, 5), mats.gold, 0, h.headY + h.headR * 0.8, h.headR * 1.14);
+    beak.rotation.x = Math.PI * 0.54;
+    // Многослойные изогнутые рога-перья короны Тзинча на макушке шлема
+    for (let k = 0; k < 4; k++) {
+      const side = k % 2 === 0 ? -1 : 1;
+      const tier = Math.floor(k / 2);
+      const y0 = h.headY + h.headR * (1.12 + tier * 0.14);
+      segBetween(T, h.rig.head, mats.gold, [side * (0.08 + tier * 0.06), y0, -0.02], [side * (0.24 + tier * 0.08), y0 + 0.18, 0.02], 0.028, 0.014);
+      segBetween(T, h.rig.head, mats.accent, [side * (0.24 + tier * 0.08), y0 + 0.18, 0.02], [side * (0.18 + tier * 0.08), y0 + 0.34, 0.08], 0.014, 0.004);
+    }
+    // Светящиеся магические кольца на запястьях
+    for (const ag of [h.rig.armL, h.rig.armR]) {
+      mesh(T, ag, G.torus(T, 0.078, 0.014, 5, 14), mats.rune, 0, -h.armLen * 0.84, 0.01, false).rotation.x = Math.PI / 2;
+    }
     for (const side of [-1, 1]) {
       mesh(T, h.rig.body, G.sph(T, 0.055, 6, 5), mats.rune, side * 0.42, h.torsoLen * 0.86, 0.15, false);
     }
     const st = makeStaff(T, mats, { kind: 'tzinch', color: 0x44e8ff });
     fitStaffLocal(st, h);
-    const w = attachWeapon(T, h.rig.armR, h.armLen, st, { pivotX: 0.34 });
+    const w = attachWeapon(T, h.rig.armR, h.armLen, st, { pivotX: 0.16, x: 0.045, z: 0.03, rotZ: -0.14 });
     weaponPivot = w.pivot; basePivotX = w.basePivotX;
     weaponPivot.userData.isStaff = true;
     staffMode = true;
@@ -1304,8 +1945,10 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
     mats.wingMat = makeMat(T, list, { color: 0x6e1414, roughness: 0.7, side: T.DoubleSide });
     h = buildHumanoid(T, {
       mats, height: 2.0, sizeScale: bossScale, torsoW: 0.86, torsoD: 0.56, legFrac: 0.47, headR: 0.14, armR: 0.095,
-      armorPlate: true, pauldrons: true, pauldronSize: 0.25, spikes: true, helmet: true, horns: true,
+      armorPlate: true, pauldrons: true, pauldronSize: 0.25, spikes: true, extraSpikes: true, spikeMat: mats.gold, helmet: true, horns: true,
       hair: false, kilt: true, kiltMat: mats.blackIron, plateMat: mats.blackIron, pauldronMat: mats.goldDark,
+      pauldronTrim: mats.gold, helmetTrim: mats.gold, browColor: 0x1a0808, irisColor: 0xff8c1a, irisGlow: 0.55,
+      browTilt: 0.32, browThick: 0.11, teeth: true, mouthWidth: 0.4, mouthColor: 0x4a0808,
       sleeveMat: mats.blackIron, gauntletMat: mats.goldDark, legMat: mats.blackIron, gemMat: mats.rune,
     });
     // Мощные латунные роговые дуги поверх шлема
@@ -1317,8 +1960,13 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
       addSkull(T, h.rig.body, mats, side * 0.52, h.torsoLen * 0.95, 0.14, 1.15);
       addSkull(T, h.rig.body, mats, side * 0.4, h.torsoLen * 1.02, -0.06, 0.9);
     }
-    // Латунный ошейник Кхорна
+    // Латунный ошейник Кхорна и трофейные черепа на поясе
     mesh(T, h.rig.body, G.torus(T, 0.32, 0.055, 6, 14), mats.gold, 0, h.torsoLen * 0.98, 0).rotation.x = Math.PI / 2;
+    for (const sx of [-0.2, 0, 0.2]) addSkull(T, h.rig.body, mats, sx, h.torsoLen * 0.2, 0.31, 0.95);
+    // Золотая окантовка чёрной стали нагрудника
+    for (const side of [-1, 1]) {
+      mesh(T, h.rig.body, G.box(T, 0.035, 0.36, 0.025), mats.gold, side * 0.2, h.torsoLen * 0.62, 0.29).rotation.z = side * 0.08;
+    }
     // Крылья Кровожада (раскинуты в стороны и назад, не задраны вертикально)
     const wingL = makeWing(T, mats, -1, 0.85);
     wingL.position.set(-0.24, h.torsoLen * 0.86, -0.3);
@@ -1350,6 +1998,8 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
       mats, height: 2.0, sizeScale: bossScale, torsoW: 1.0, torsoD: 0.85, legFrac: 0.38, headR: 0.15, armR: 0.105,
       armorPlate: false, pauldrons: false, hair: false, kilt: true, kiltMat: mats.leather,
       sleeveMat: mats.skin, gauntletMat: mats.skin, handMat: mats.skin, legMat: mats.skin, torsoMat: mats.skin, gemMat: mats.skin,
+      irisColor: 0xc8ff2e, irisGlow: 0.45, browTilt: 0.28, browThick: 0.1,
+      mouthWidth: 0.48, mouthHeight: 0.13, mouthColor: 0x2c1610, teeth: true,
     });
     const bellyMat = makeMat(T, list, { color: 0x8ba84b, roughness: 0.9 });
     const soreMat = makeMat(T, list, { color: 0xc4ff45, emissive: 0x86ff1a, emissiveIntensity: 1.1, roughness: 0.5 });
@@ -1371,18 +2021,27 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
       mesh(T, h.rig.body, G.sph(T, 0.055, 6, 5), soreMat,
         Math.cos(a) * 0.48, h.torsoLen * 0.35 + Math.sin(a) * 0.34, 0.45 + (i % 2) * 0.12, false);
     }
-    // Вытянутая рогатая голова Великого Нечистого
-    const skullP = mesh(T, h.rig.head, G.cone(T, 0.14, 0.36, 6), mats.skin, 0, 0.2, 0.12);
-    skullP.rotation.x = Math.PI * 0.5 + 0.35;
-    segBetween(T, h.rig.head, mats.bone, [-0.12, 0.22, 0], [-0.38, 0.48, -0.05], 0.07, 0.04);
-    segBetween(T, h.rig.head, mats.bone, [-0.38, 0.48, -0.05], [-0.3, 0.8, 0.08], 0.04, 0.008);
-    segBetween(T, h.rig.head, mats.bone, [0.13, 0.18, 0], [0.3, 0.32, 0.02], 0.05, 0.01);
+    // Рогатая голова Великого Нечистого: центральный рог уходит вверх с макушки, боковые рога — наискосок
+    const crownHorn = mesh(T, h.rig.head, G.cone(T, 0.065, 0.3, 6), mats.bone, 0.02, h.headY + h.headR * 1.22, -0.02);
+    crownHorn.rotation.x = -0.3;
+    mesh(T, h.rig.head, G.sph(T, 0.034, 6, 5), soreMat, 0.126, h.headY - h.headR * 0.34, 0.105, false);
+    segBetween(T, h.rig.head, mats.bone, [-0.12, h.headY + 0.12, 0], [-0.38, h.headY + 0.36, -0.05], 0.07, 0.04);
+    segBetween(T, h.rig.head, mats.bone, [-0.38, h.headY + 0.36, -0.05], [-0.3, h.headY + 0.68, 0.08], 0.04, 0.008);
+    segBetween(T, h.rig.head, mats.bone, [0.13, h.headY + 0.09, 0], [0.3, h.headY + 0.23, 0.02], 0.05, 0.01);
+    // Рой мух вокруг плеч (вращение через стандартный extras kind='spin' в world3d)
+    const flyMat = makeMat(T, list, { color: 0x2a3b12, emissive: 0x8dff2e, emissiveIntensity: 0.5, roughness: 0.6 });
+    const flies = group(T, h.rig.body, 0, h.torsoLen * 0.88, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      mesh(T, flies, G.oct(T, 0.024), flyMat, Math.cos(a) * (0.62 + (i % 2) * 0.14), Math.sin(i * 2.1) * 0.24, Math.sin(a) * (0.62 + (i % 2) * 0.14), false);
+    }
+    extras.push({ kind: 'spin', obj: flies, speed: 2.8, axis: 'y' });
     // Огромный тесак и колокол Нурлгла
     const cleaver = makeCleaver(T, mats, { scale: 1.95 });
     const w = attachWeapon(T, h.rig.armR, h.armLen, cleaver, { pivotX: 1.05 });
     weaponPivot = w.pivot; basePivotX = w.basePivotX;
-    const bell = makeBell(T, mats, 2.2);
-    bell.position.set(0, -h.armLen - 0.02, 0.05);
+    const bell = makeBell(T, mats, 1.7);
+    bell.position.set(0, -h.armLen + 0.5, 0.06);
     h.rig.armL.add(bell);
     extras.push({ kind: 'pendulum', obj: bell, phase: 0.6 });
     return finish({ isBoss: true, auraRadius: 1.55, auraColor: 0x7dff29, weaponKind: 'cleaver', weaponReach: 1.85, schoolColor: 0x8dff2e });
@@ -1401,15 +2060,23 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
       armorPlate: false, pauldrons: true, pauldronSize: 0.13, pauldronMat: mats.gold,
       helmet: false, hair: true, longHair: true, cape: false,
       sleeveMat: mats.skin, gauntletMat: mats.gold, legMat: mats.skin, bootMat: mats.gold,
+      irisColor: 0xff38b8, irisGlow: 0.55, browTilt: 0.2,
     });
-    // Золотая корона рогов и корсет
+    // Золотая корона-краб с зубцами, рога и корсет
     for (const side of [-1, 1]) {
       segBetween(T, h.rig.head, mats.gold, [side * 0.08, 0.2, -0.02], [side * 0.28, 0.36, -0.06], 0.035, 0.02);
       segBetween(T, h.rig.head, mats.gold, [side * 0.28, 0.36, -0.06], [side * 0.2, 0.56, 0.05], 0.02, 0.005);
     }
     const crown = mesh(T, h.rig.head, G.torus(T, 0.13, 0.018, 5, 14), mats.gold, 0, 0.25, 0);
     crown.rotation.x = Math.PI / 2 - 0.2;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + Math.PI / 2;
+      mesh(T, h.rig.head, G.cone(T, 0.022, 0.11, 4), mats.gold, Math.cos(a) * 0.13, 0.3, Math.sin(a) * 0.13).scale.z = 0.7;
+    }
     mesh(T, h.rig.body, G.cyl(T, 0.26, 0.19, 0.38, 7), mats.primary, 0, h.torsoLen * 0.4, 0).scale.z = 0.64;
+    for (const side of [-1, 1]) {
+      mesh(T, h.rig.body, G.box(T, 0.022, 0.32, 0.02), mats.gold, side * 0.12, h.torsoLen * 0.4, 0.18).rotation.z = side * 0.12;
+    }
     mesh(T, h.rig.body, G.oct(T, 0.07), mats.rune, 0, h.torsoLen * 0.48, 0.18, false);
     // Основная пара рук: клешня слева, тонкий клинок справа
     const clawMain = makeClaw(T, mats, -1, 1.45);
@@ -1439,27 +2106,43 @@ export function buildEnemyModel(T, enemyData = {}, kind = 'mob') {
     skin: 0x8f8a96, hair: 0x16161c, cloth: 0x1b1d26, primary: 0x22242e, accent: 0xd8a844,
     eye: 0xc06bff, rune: 0xb43dff, steelDark: 0x1b1d24, steel: 0x8c93a3, fur: 0x3b3438,
   });
+  const archaonCrimson = makeMat(T, list, { color: 0x7d121c, roughness: 0.82, side: T.DoubleSide });
   h = buildHumanoid(T, {
     mats, height: 2.02, sizeScale: bossScale, torsoW: 0.68, torsoD: 0.44, legFrac: 0.48, headR: 0.132, armR: 0.078,
-    armorPlate: true, pauldrons: true, pauldronSize: 0.23, spikes: true, helmet: true, horns: true,
-    hair: false, cape: true, capeMat: mats.blackIron, capeLength: 1.65, capeWidth: 1.05,
-    plateMat: mats.blackIron, pauldronMat: mats.steelDark, sleeveMat: mats.blackIron, gauntletMat: mats.steelDark,
+    armorPlate: true, pauldrons: true, pauldronSize: 0.23, spikes: true, extraSpikes: true, spikeMat: mats.gold, helmet: true, horns: true,
+    hair: false, cape: true, capeMat: archaonCrimson, capeLength: 1.65, capeWidth: 1.05,
+    plateMat: mats.blackIron, pauldronMat: mats.steelDark, pauldronTrim: mats.gold, helmetTrim: mats.gold,
+    browColor: 0x121218, irisColor: 0xa83dff, irisGlow: 0.6, browTilt: 0.26, browThick: 0.095,
+    sleeveMat: mats.blackIron, gauntletMat: mats.steelDark,
     legMat: mats.blackIron, gemMat: mats.rune,
   });
-  // Крылатый шлем-корона Архаона (металлические перья крылами назад)
+  // Корона Восьми Лучей над шлемом (высоко над лбом, лицо полностью открыто)
+  const crownRing = mesh(T, h.rig.head, G.torus(T, 0.17, 0.022, 5, 18), mats.gold, 0, h.headY + h.headR * 1.12, 0);
+  crownRing.rotation.x = Math.PI / 2;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 2;
+    const x = Math.cos(a), z = Math.sin(a);
+    segBetween(T, h.rig.head, i % 2 ? mats.gold : mats.steel,
+      [x * 0.16, h.headY + h.headR * 1.12, z * 0.16],
+      [x * 0.26, h.headY + h.headR * (i % 2 ? 1.85 : 2.15), z * 0.26], 0.024, 0.005);
+  }
+  // Крылатый шлем Архаона (металлические перья крылами назад и вверх, над бровями)
   for (const side of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
       const f = mesh(T, h.rig.head, G.extrude(T, 'archWing', (s) => {
         s.moveTo(0, 0); s.lineTo(0.34, 0.14); s.lineTo(0.42, 0.34); s.lineTo(0.05, 0.16); s.closePath();
-      }, 0.025), i % 2 ? mats.gold : mats.steelDark, side * 0.1, 0.24 - i * 0.06, -0.05 - i * 0.05);
+      }, 0.025), i % 2 ? mats.gold : mats.steelDark, side * 0.12, h.headY + h.headR * (1.0 - i * 0.1), -0.06 - i * 0.05);
       f.scale.x = side;
       f.rotation.z = side * (0.35 + i * 0.22);
       f.rotation.y = -side * 0.4;
     }
   }
-  // Меховая мантия и плащ с багровым знаменем
+  // Меховая мантия, золотой кант лат и багровый знак на груди
   mesh(T, h.rig.body, G.torus(T, 0.31, 0.09, 6, 12), mats.fur, 0, h.torsoLen * 0.9, -0.04).rotation.x = Math.PI / 2;
-  addChaosAmulet(T, h.rig.body, mats, 0, h.torsoLen * 0.62, 0.27, 1.4);
+  for (const side of [-1, 1]) {
+    mesh(T, h.rig.body, G.box(T, 0.03, 0.32, 0.025), mats.gold, side * 0.16, h.torsoLen * 0.62, 0.27);
+  }
+  addChaosAmulet(T, h.rig.body, mats, 0, h.torsoLen * 0.62, 0.285, 1.4);
   // Двуручный меч с фиолетовым пламенем
   const gs = makeSword(T, mats, {
     length: 1.78, bladeW: 0.19, bladeMat: mats.steelDark, glowMat: mats.rune, guardMat: mats.gold, horns: true,
@@ -1512,7 +2195,7 @@ export function buildSummonModel(T, summonType = 'wolf') {
     const w = attachWeapon(T, h.rig.armR, h.armLen, sw, { pivotX: 1.05 });
     return finalizeModel(T, h, mats, {
       raceId: 'summon', subId: 'skeleton', classId: 'summon', schoolColor: 0xb44dff,
-      weaponKind: 'sword', weaponPivot: w.pivot, basePivotX: w.basePivotX, extras: [], extraArms: [],
+      weaponKind: 'sword', weaponPivot: w.pivot, basePivotX: w.basePivotX, staffMode: false, extras: [], extraArms: [],
       summonType: 'skeleton', weaponReach: 1.1,
     });
   }
@@ -1557,7 +2240,7 @@ export function buildSummonModel(T, summonType = 'wolf') {
   };
   const model = finalizeModel(T, h, mats, {
     raceId: 'summon', subId: 'wolf', classId: 'summon', schoolColor: 0x63d8ff,
-    weaponKind: 'claw', basePivotX: 0, extras: [{ kind: 'tail', obj: tail }], extraArms: [],
+    weaponKind: 'claw', basePivotX: 0, staffMode: false, extras: [{ kind: 'tail', obj: tail }], extraArms: [],
     summonType: 'wolf', weaponReach: 1.2,
   });
   model.isQuadruped = true;
