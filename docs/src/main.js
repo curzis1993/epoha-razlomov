@@ -2,6 +2,7 @@
 // интерфейс (ui) и платформенный мост (bridge) для ПК, мобильных, Telegram и VK.
 
 import { Platform } from './bridge/platform.js';
+import * as R from './core/roster.js';
 
 const SAVE_KEY = 'rift_age_save_v1';
 const SETTINGS_KEY = 'rift_age_settings_v1';
@@ -44,6 +45,8 @@ const state = {
   muted: false,
   shake: true,
   char: null,
+  roster: null,          // мульти-ростер: { version:2, activeId, nextSeq, chars } (до 15 героев)
+  selectedEnemyLevel: 1, // выбранный игроком уровень противника (1..60)
   selectedRegionId: 'plains',
   creation: { ...DEFAULT_CREATION },
   battle: null,
@@ -76,7 +79,13 @@ function sleep(ms) {
 
 async function saveGame(quiet = true) {
   try {
-    if (state.char) await Platform.saveData(SAVE_KEY, state.char);
+    if (state.roster) {
+      // state.char — это та же ссылка, что и roster.chars[roster.activeId].
+      // Если игрок удалил всех героев, сохраняем пустой ростер v2 (а НЕ null), чтобы старый сейв не воскрес.
+      await Platform.saveData(SAVE_KEY, state.roster);
+    } else if (state.char) {
+      await Platform.saveData(SAVE_KEY, state.char);
+    }
   } catch (err) {
     if (!quiet) ui?.showToast('Не удалось сохранить игру', 'error');
   }
@@ -198,6 +207,93 @@ function buildRegionInfo() {
   };
 }
 
+function rosterMaxCount() {
+  return (R && R.MAX_CHARACTERS) || (D && D.MAX_CHARACTERS) || 15;
+}
+
+function ensureRoster() {
+  if (!state.roster || typeof state.roster !== 'object' || !state.roster.chars) {
+    state.roster = R.createRoster();
+  }
+  return state.roster;
+}
+
+function clampEnemyLevel(val, fallback = 1) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return Math.max(1, Math.min(60, Math.round(fallback) || 1));
+  return Math.max(1, Math.min(60, Math.round(n)));
+}
+
+function ensureCharDefaults(c) {
+  if (!c || typeof c !== 'object') return c;
+  if (!c.equipment) c.equipment = { weapon: null, armor: null, helmet: null, cloak: null, ring: null, trinket: null };
+  if (!c.inventory) c.inventory = { health_potion: 2 };
+  if (!c.item_upgrades || typeof c.item_upgrades !== 'object') c.item_upgrades = {};
+  if (typeof c.max_ap !== 'number' || c.max_ap < 1) c.max_ap = 100;
+  if (typeof c.ap !== 'number') c.ap = c.max_ap;
+  if (typeof c.region_id !== 'string' || !D.REGIONS[c.region_id]) c.region_id = 'plains';
+  if (typeof c.level !== 'number' || c.level < 1) c.level = 1;
+  return c;
+}
+
+function syncActiveCharFromRoster() {
+  const roster = ensureRoster();
+  state.char = R.getActiveCharacter(roster) || null;
+  if (state.char) {
+    ensureCharDefaults(state.char);
+    state.selectedRegionId = state.char.region_id || 'plains';
+  }
+  return state.char;
+}
+
+function buildRosterInfo() {
+  const max = rosterMaxCount();
+  const list = [];
+  if (state.roster && state.roster.chars) {
+    for (const [id, c] of Object.entries(state.roster.chars)) {
+      if (!c || typeof c !== 'object') continue;
+      let maxHp = Number(c.max_hp) || Number(c.hp) || 100;
+      try {
+        const st = E.computeStats(c);
+        if (st && st.hp) maxHp = st.hp;
+      } catch (_) { /* оставляем текущий hp */ }
+      const sub = D.SUB_RACES && D.SUB_RACES[c.subrace_id];
+      const subName = (sub && sub.name) || c.subrace_id || '';
+      const raceName = D.RACES[c.race_id]?.name || c.race_id || '';
+      let className = D.CLASSES[c.class_id]?.name || c.class_id || '';
+      if (c.class_id === 'mage' && c.mage_school && D.SCHOOLS?.[c.mage_school]?.name) {
+        className = `${className} · ${D.SCHOOLS[c.mage_school].name}`;
+      }
+      const raceLabel = subName && !raceName.toLowerCase().includes(String(subName).toLowerCase())
+        ? `${raceName} · ${subName}`
+        : raceName;
+      const hp = Math.max(0, Math.min(maxHp, Math.round(Number(c.hp) || 0)));
+      list.push({
+        id,
+        name: c.name || 'Герой',
+        raceLabel: raceLabel || raceName,
+        subraceLabel: subName,
+        classLabel: className,
+        level: c.level || 1,
+        regionLabel: D.REGIONS[c.region_id]?.name || c.region_id || '',
+        hp,
+        maxHp,
+        isActive: Boolean(state.roster && state.roster.activeId === id),
+      });
+    }
+  }
+  const count = list.length;
+  const canCreate = count < max;
+  return {
+    count,
+    max,
+    canCreate,
+    limitReason: canCreate ? '' : `Достигнут максимум — ${max} персонажей на аккаунте`,
+    activeId: state.roster ? state.roster.activeId : null,
+    list,
+  };
+}
+
 function buildState() {
   const char = state.char;
   let stats = null;
@@ -234,6 +330,49 @@ function buildState() {
     creation: state.creation,
     battle: state.battle,
     combatActions,
+    rosterInfo: buildRosterInfo(),
+    selectedEnemyLevel: clampEnemyLevel(state.selectedEnemyLevel, char ? char.level : 1),
+    battleCosts: (() => {
+      const fallback = { mob: 5, elite: 8, boss: 15, pvp: 10 };
+      const out = { ...fallback, ...(D.BATTLE_AP_COST || {}) };
+      if (E && typeof E.getBattleApCost === 'function') {
+        for (const k of Object.keys(out)) {
+          try { out[k] = E.getBattleApCost(k); } catch (_) { /* оставляем fallback */ }
+        }
+      }
+      return out;
+    })(),
+    battleApInfo: (() => {
+      const res = {};
+      const costs = { mob: 5, elite: 8, boss: 15, pvp: 10, ...(D.BATTLE_AP_COST || {}) };
+      for (const k of ['mob', 'elite', 'boss', 'pvp']) {
+        if (!char || !E) {
+          res[k] = { cost: costs[k], ok: false, reason: char ? '' : 'Сначала создайте героя' };
+        } else if (typeof E.canStartBattle === 'function') {
+          try { res[k] = E.canStartBattle(char, k); } catch (_) { res[k] = { cost: costs[k], ok: true, reason: '' }; }
+        } else {
+          res[k] = { cost: costs[k], ok: char.ap >= costs[k], reason: char.ap >= costs[k] ? '' : 'Недостаточно ОД' };
+        }
+      }
+      return res;
+    })(),
+    itemViews: (() => {
+      if (!D || !D.ITEMS) return {};
+      const views = {};
+      for (const id of Object.keys(D.ITEMS)) {
+        try {
+          if (E && typeof E.getItemView === 'function') {
+            views[id] = E.getItemView(id, char);
+          } else {
+            const it = D.ITEMS[id];
+            views[id] = { id, ...it, baseName: it.name, baseLevel: it.level || 1, plus: 0, grade: it.grade || it.rarity || 'common', gradeName: D.GRADE_NAMES?.[it.grade || it.rarity] || '', upgrade: { level: 0, maxLevel: 15, cost: 0, canEnhance: false, reason: '' } };
+          }
+        } catch (err) {
+          console.warn('getItemView failed for', id, err);
+        }
+      }
+      return views;
+    })(),
   };
 }
 
@@ -284,16 +423,32 @@ async function leaveBattleToMap() {
 
 function startBattleCommon(char, enemyId, kind) {
   if (!char || state.busy) return;
-  const reg = D.REGIONS[char.region_id];
-  if (kind !== 'arena' && reg && reg.safe) {
-    ui?.showToast('В безопасном городе нет врагов — отправляйтесь в соседний регион', 'info');
-    return;
+  E.regenerateAp(char, Date.now());
+  const normKind = kind === 'arena' ? 'pvp' : (kind || 'mob');
+  if (typeof E.canStartBattle === 'function') {
+    try {
+      const chk = E.canStartBattle(char, normKind);
+      if (chk && !chk.ok) {
+        ui?.showToast(chk.reason || 'Бой сейчас недоступен', 'warn');
+        renderFull();
+        return;
+      }
+    } catch (_) { /* движок проверит сам при startBattle */ }
+  } else {
+    const reg0 = D.REGIONS[char.region_id];
+    if (normKind !== 'pvp' && reg0 && reg0.safe) {
+      ui?.showToast('В безопасном городе нет врагов — отправляйтесь в соседний регион', 'info');
+      return;
+    }
   }
+  const enemyLvl = clampEnemyLevel(state.selectedEnemyLevel, char.level || 1);
+  state.selectedEnemyLevel = enemyLvl;
   try {
     let battle;
-    if (kind === 'pvp') {
-      battle = E.startArenaBattle(char);
+    if (normKind === 'pvp') {
+      battle = E.startArenaBattle(char, enemyLvl);
     } else {
+      const reg = D.REGIONS[char.region_id];
       let targetId = enemyId;
       if (!targetId) {
         const pool = (reg && reg.enemies && reg.enemies.length)
@@ -301,7 +456,7 @@ function startBattleCommon(char, enemyId, kind) {
           : (D.CHAOS_ENEMIES || []).map((e) => e.id);
         targetId = pool[Math.floor(Math.random() * pool.length)];
       }
-      battle = E.startBattle(char, targetId, kind || 'mob');
+      battle = E.startBattle(char, targetId, normKind, enemyLvl);
     }
     if (!battle || !battle.enemy) throw new Error('Движок вернул пустой бой');
     state.battle = battle;
@@ -318,7 +473,9 @@ function startBattleCommon(char, enemyId, kind) {
     renderFull();
   } catch (err) {
     console.error(err);
-    ui?.showToast('Не удалось начать бой: ' + err.message, 'error');
+    const msg = String(err && err.message ? err.message : err || 'Ошибка');
+    ui?.showToast(msg.startsWith('Не удалось начать бой') ? msg : 'Не удалось начать бой: ' + msg, msg.includes('ОД') ? 'warn' : 'error');
+    renderFull();
   }
 }
 
@@ -381,6 +538,15 @@ const actions = {
     renderFull();
   },
   createHero(rawName) {
+    const roster = ensureRoster();
+    const existingCount = R.listRosterCharacters(roster).length;
+    const maxChars = rosterMaxCount();
+    if (existingCount >= maxChars) {
+      ui?.showToast(`Достигнут лимит: до ${maxChars} персонажей на аккаунте. Выберите существующего или удалите лишнего в разделе «Герои».`, 'warn');
+      state.modal = 'roster';
+      renderFull();
+      return;
+    }
     const name = String(rawName || state.creation.name || '').trim() || 'Странник Разлома';
     const c = state.creation;
     normalizeCreationSelection();
@@ -395,9 +561,20 @@ const actions = {
       return;
     }
     try {
-      const char = E.createCharacter(name.slice(0, 24), c.raceId, c.subraceId, c.classId, school);
-      if (!char || !char.race_id) throw new Error('Ошибка создания персонажа');
-      state.char = char;
+      const created = E.createCharacter(name.slice(0, 24), c.raceId, c.subraceId, c.classId, school);
+      if (!created || !created.race_id) throw new Error('Ошибка создания персонажа');
+      delete created.id; // id в ростере назначает roster.js по своему nextSeq
+      ensureCharDefaults(created);
+      const addRes = R.addCharacterToRoster(roster, created);
+      if (!addRes || !addRes.ok) {
+        ui?.showToast(addRes?.reason || 'Не удалось добавить персонажа в ростер', 'warn');
+        return;
+      }
+      syncActiveCharFromRoster();
+      const char = state.char;
+      char.ap = char.max_ap; // при создании нового героя ОД полные для первых боёв
+      state.selectedEnemyLevel = char.level || 1;
+      state.battle = null;
       state.selectedRegionId = char.region_id;
       state.screen = 'map';
       state.modal = null;
@@ -406,7 +583,7 @@ const actions = {
       saveGame(true);
       safeWorld('setRegionTheme', char.region_id);
       safeWorld('showRegionIdle', char, char.region_id);
-      ui?.showToast(`Герой ${char.name} вступает в Эпоху Разломов!`, 'good');
+      ui?.showToast(`Герой ${char.name} вступает в Эпоху Разломов! (${existingCount + 1}/${maxChars})`, 'good');
       Platform.haptic('medium');
       renderFull();
     } catch (err) {
@@ -417,8 +594,8 @@ const actions = {
   // --- Навигация и модальные окна ---
   goScreen(name) {
     if (name !== 'map' && name !== 'create') return;
-    if (name === 'create' && state.char) {
-      actions.resetCharacter();
+    if (name === 'create' && (state.char || (state.roster && Object.keys(state.roster.chars).length > 0))) {
+      actions.startCreateAdditionalHero();
       return;
     }
     state.screen = name;
@@ -443,16 +620,16 @@ const actions = {
   confirmAction(actionKey) {
     state.modal = null;
     state.modalData = null;
-    if (actionKey === 'resetCharacter') {
-      turnGeneration++;
-      state.char = null;
-      state.battle = null;
-      state.screen = 'create';
-      state.creation = { ...DEFAULT_CREATION };
-      Platform.saveData(SAVE_KEY, null);
-      safeWorld('showHeroPreview', previewHeroObject());
-      renderFull();
-      ui?.showToast('Герой сброшен. Создайте нового!', 'info');
+    const key = String(actionKey || '');
+    if (key.startsWith('deleteCharacter:')) {
+      const charId = key.slice('deleteCharacter:'.length);
+      actions._performDeleteCharacter(charId);
+      return;
+    }
+    if (key === 'resetCharacter') {
+      // Обратная совместимость: не стираем весь аккаунт — удаляем только активного героя через общий путь.
+      if (state.char) actions._performDeleteCharacter(state.char.id);
+      return;
     }
   },
 
@@ -482,8 +659,11 @@ const actions = {
   },
 
   // --- Бои ---
-  startFight(kind = 'mob', enemyId = null) {
-    startBattleCommon(state.char, enemyId, kind);
+  startFight(kind = 'mob', enemyId = null, levelOverride) {
+    if (levelOverride !== undefined && levelOverride !== null && levelOverride !== '') {
+      state.selectedEnemyLevel = clampEnemyLevel(levelOverride, state.selectedEnemyLevel);
+    }
+    startBattleCommon(state.char, enemyId, kind || 'mob');
   },
   startArena() {
     startBattleCommon(state.char, null, 'pvp');
@@ -634,15 +814,128 @@ const actions = {
     resultOf(E.leaveGuild(state.char), 'Вы покинули содружество');
   },
 
-  // --- Настройки и управление профилем ---
-  resetCharacter() {
+  // --- Мульти-ростер (до 15 персонажей), уровень врага и прокачка вещей ---
+  openRoster() {
+    actions.openModal('roster');
+  },
+  switchCharacter(charId) {
+    const roster = ensureRoster();
+    const res = R.setActiveCharacter(roster, charId);
+    if (!res || !res.ok) {
+      ui?.showToast(res?.reason || 'Персонаж не найден', 'warn');
+      renderFull();
+      return;
+    }
+    turnGeneration++;
+    syncActiveCharFromRoster();
+    state.battle = null;
+    state.busy = false;
+    state.busyText = '';
+    state.modal = null;
+    state.modalData = null;
+    state.selectedEnemyLevel = clampEnemyLevel(state.char ? state.char.level : 1, 1);
+    if (state.char) {
+      E.regenerateAp(state.char, Date.now());
+      state.selectedRegionId = state.char.region_id || 'plains';
+      state.screen = 'map';
+      safeWorld('setRegionTheme', state.char.region_id || 'plains');
+      safeWorld('showRegionIdle', state.char, state.char.region_id || 'plains');
+      saveGame(true);
+      ui?.showToast(`Выбран герой: ${state.char.name} (ур. ${state.char.level})`, 'good');
+      Platform.haptic('light');
+    }
+    renderFull();
+  },
+  startCreateAdditionalHero() {
+    const roster = ensureRoster();
+    const count = R.listRosterCharacters(roster).length;
+    const maxChars = rosterMaxCount();
+    if (count >= maxChars) {
+      ui?.showToast(`Достигнут лимит — ${maxChars} персонажей на аккаунте. Выберите героя из списка или удалите лишнего.`, 'warn');
+      state.modal = 'roster';
+      renderFull();
+      return;
+    }
+    state.modal = null;
+    state.modalData = null;
+    state.battle = null;
+    // Сохраняем текущих героев в ростере; state.char остаётся активным в ростере,
+    // а экран 'create' показывает превью нового (previewHeroObject учитывает state.screen === 'create').
+    state.creation = { ...DEFAULT_CREATION, name: '' };
+    state.screen = 'create';
+    normalizeCreationSelection();
+    safeWorld('setRegionTheme', 'plains');
+    safeWorld('showHeroPreview', previewHeroObject());
+    saveGame(true);
+    renderFull();
+  },
+  deleteCharacter(charId) {
+    const roster = ensureRoster();
+    const target = roster.chars && roster.chars[charId];
+    if (!target) {
+      ui?.showToast('Персонаж не найден', 'warn');
+      renderFull();
+      return;
+    }
     state.modal = 'confirm';
     state.modalData = {
-      title: 'Создать нового героя?',
-      text: 'Текущий персонаж, его уровень, снаряжение и содружество будут удалены без возможности восстановления.',
-      actionKey: 'resetCharacter',
+      title: 'Удалить персонажа?',
+      text: `Персонаж «${target.name || 'Герой'}» (ур. ${target.level || 1}) и весь его прогресс будут удалены безвозвратно. Остальные герои на аккаунте останутся.`,
+      actionKey: 'deleteCharacter:' + charId,
+      confirmLabel: 'Удалить',
     };
     renderFull();
+  },
+  _performDeleteCharacter(charId) {
+    const roster = ensureRoster();
+    const target = roster.chars && roster.chars[charId];
+    if (!target) return;
+    const deletedName = target.name || 'Герой';
+    const wasActive = roster.activeId === charId;
+    R.removeCharacterFromRoster(roster, charId);
+    turnGeneration++;
+    syncActiveCharFromRoster();
+    state.modal = null;
+    state.modalData = null;
+    state.battle = null;
+    state.busy = false;
+    state.busyText = '';
+    saveGame(true);
+    if (!state.char) {
+      state.screen = 'create';
+      state.creation = { ...DEFAULT_CREATION, name: '' };
+      safeWorld('setRegionTheme', 'plains');
+      safeWorld('showHeroPreview', previewHeroObject());
+      ui?.showToast(`Герой ${deletedName} удалён. Все слоты свободны — создайте нового!`, 'info');
+    } else {
+      if (wasActive) {
+        state.selectedEnemyLevel = clampEnemyLevel(state.char.level, 1);
+        state.screen = 'map';
+        safeWorld('setRegionTheme', state.char.region_id || 'plains');
+        safeWorld('showRegionIdle', state.char, state.char.region_id || 'plains');
+        ui?.showToast(`Герой ${deletedName} удалён. Теперь активен: ${state.char.name}`, 'info');
+      } else {
+        // Если удалили неактивного, остаёмся на текущем экране (модалку ростера можно открыть снова).
+        if (state.modal === null && state.screen !== 'map') state.screen = 'map';
+        ui?.showToast(`Герой ${deletedName} удалён`, 'info');
+      }
+    }
+    renderFull();
+  },
+  setEnemyLevel(level) {
+    state.selectedEnemyLevel = clampEnemyLevel(level, state.char ? state.char.level : 1);
+    renderFull();
+  },
+  enhanceItem(itemId) {
+    if (!state.char) return;
+    const res = E.enhanceItem(state.char, itemId);
+    const label = (D.ITEMS && D.ITEMS[itemId] && D.ITEMS[itemId].name) || 'Вещь';
+    resultOf(res, res && res.ok ? `${label} прокачано до +${res.newLevel}!` : undefined);
+  },
+
+  // --- Настройки и управление профилем ---
+  resetCharacter() {
+    actions.startCreateAdditionalHero();
   },
   toggleMute() {
     state.muted = !state.muted;
@@ -767,16 +1060,25 @@ async function boot() {
 
     if (loadingSub) loadingSub.textContent = 'Проверка сохранений…';
     const saved = await Platform.loadData(SAVE_KEY, null);
-    if (isValidSavedChar(saved)) {
-      state.char = saved;
+    // Миграция поддерживает и старый одиночный сейв героя, и новый формат ростера v2.
+    const roster = R.migrateRosterSave(saved);
+    state.roster = roster;
+    // На случай если в старом JSON-объекте лежали невалидные записи — оставляем только валидных героев.
+    for (const k of Object.keys(roster.chars || {})) {
+      const c = roster.chars[k];
+      if (!isValidSavedChar(c)) delete roster.chars[k];
+      else ensureCharDefaults(c);
+    }
+    if (!roster.chars || !Object.keys(roster.chars).length) roster.activeId = null;
+    if (roster.activeId && !roster.chars[roster.activeId]) roster.activeId = Object.keys(roster.chars)[0] || null;
+    syncActiveCharFromRoster();
+    if (state.char) {
       E.regenerateAp(state.char, Date.now());
-      // Дозаполняем поля, которые могли отсутствовать в старых сейвах.
-      if (!state.char.equipment) state.char.equipment = { weapon: null, armor: null, helmet: null, cloak: null, ring: null, trinket: null };
-      if (!state.char.inventory) state.char.inventory = { health_potion: 2 };
+      state.selectedEnemyLevel = clampEnemyLevel(state.char.level || 1, 1);
       state.selectedRegionId = state.char.region_id || 'plains';
       state.screen = 'map';
-      safeWorld('setRegionTheme', state.char.region_id);
-      safeWorld('showRegionIdle', state.char, state.char.region_id);
+      safeWorld('setRegionTheme', state.char.region_id || 'plains');
+      safeWorld('showRegionIdle', state.char, state.char.region_id || 'plains');
     } else {
       state.screen = 'create';
       state.selectedRegionId = 'plains';
@@ -828,6 +1130,8 @@ async function boot() {
     // Публичный хендл для автотестов и отладки в консоли разработчика.
     window.__game = {
       get char() { return state.char; },
+      get roster() { return state.roster; },
+      get selectedEnemyLevel() { return state.selectedEnemyLevel; },
       get battle() { return state.battle; },
       get screen() { return state.screen; },
       get modal() { return state.modal; },
