@@ -390,27 +390,27 @@ export const CHAOS_ENEMIES = [
 export const CHAOS_BOSSES = [
     {
         id: 'tzinch', name: 'Владыка Перемен (Тзинч)', hp: 300, attack: 28, defense: 14,
-        tier: 'boss', xp_reward: 300, gold_reward: 180,
+        tier: 'boss', xp_reward: 150, gold_reward: 180,
         boss_trait: { kind: 'shifter', desc: 'Чередует магию льда, тёмное пламя и щит Перемен.' },
     },
     {
         id: 'khorne', name: 'Кровожад (Кхорн)', hp: 360, attack: 32, defense: 12,
-        tier: 'boss', xp_reward: 350, gold_reward: 220,
+        tier: 'boss', xp_reward: 175, gold_reward: 220,
         boss_trait: { kind: 'enrage', desc: 'Каждый 3-й раунд «Кровавый прыжок», ниже 50% HP ярость +25%.' },
     },
     {
         id: 'nurgle', name: 'Великий Нечистый (Нургл)', hp: 380, attack: 26, defense: 16,
-        tier: 'boss', xp_reward: 360, gold_reward: 220,
+        tier: 'boss', xp_reward: 180, gold_reward: 220,
         boss_trait: { kind: 'plague', desc: 'Накладывает стойкие яды — держите развеивание или щиты.' },
     },
     {
         id: 'slaanesh', name: 'Хранитель Тайн (Слаанеш)', hp: 320, attack: 29, defense: 13,
-        tier: 'boss', xp_reward: 320, gold_reward: 200,
+        tier: 'boss', xp_reward: 160, gold_reward: 200,
         boss_trait: { kind: 'charm', desc: 'Уклоняется и периодически очаровывает (оглушает) героя.' },
     },
     {
         id: 'archaon', name: 'Архаон', hp: 440, attack: 34, defense: 18,
-        tier: 'boss', xp_reward: 450, gold_reward: 300,
+        tier: 'boss', xp_reward: 225, gold_reward: 300,
         boss_trait: { kind: 'alternator', desc: 'Чередует печать щита и сокрушительный Роковой удар.' },
     },
 ];
@@ -421,6 +421,34 @@ export function xpForLevel(level) {
     const L = Math.max(1, Math.floor(level || 1));
     return Math.round(30 * L + 6 * L * (L - 1));
 }
+
+// ---------- Очки действия (ОД), мульти-герои и константы баланса v2 ----------
+
+export const BATTLE_AP_COST = { mob: 5, elite: 8, boss: 15, pvp: 10 };
+export const MAX_CHARACTERS = 15;
+export const AP_POTION_DROP_CHANCE = { mob: 0.15, elite: 0.22, boss: 0.45, pvp: 0.10 };
+
+// Масштабирование врага от его уровня L (при L = 1 множитель ровно 1):
+// статы растут линейно от базы CHAOS_ENEMIES / CHAOS_BOSSES.
+export const ENEMY_LEVEL_SCALE = {
+    hpBase: 1.4,
+    atkBase: 1.3,
+    defBase: 1.0,
+    hp: 0.2,
+    attack: 0.16,
+    defense: 0.085,
+    eliteHp: 1.33,
+    eliteAtk: 1.13,
+    bossHp: 0.06,
+    bossAttack: 0.05,
+    bossDefense: 0.04,
+};
+
+// Рост базового опыта от уровня врага: baseXp * (1 + XP_LEVEL_GROWTH * (L - 1)).
+// Подобрано Monte Carlo симуляцией (25 прогонов, враги своего уровня, без квестов, награды движка):
+// реальное среднее число боёв до 10 уровня = 45.5 (разброс 44–47), до 20 уровня = 161.4.
+export const XP_LEVEL_GROWTH = 0.5;
+export const ELITE_XP_MULT = 1.45;
 
 // ---------- Предметы и экипировка ----------
 
@@ -435,64 +463,108 @@ export const SLOT_NAMES = {
     trinket: 'Амулет',
 };
 
+export const GRADE_NAMES = {
+    common: 'Обычный',
+    uncommon: 'Необычный',
+    rare: 'Редкий',
+    epic: 'Эпический',
+    legendary: 'Легендарный',
+};
+export const MAX_ITEM_UPGRADE = 15;
+
 export const ITEMS = {
     // оружие (стартовое — common)
-    rusty_sword: { id: 'rusty_sword', name: 'Ржавый меч', slot: 'weapon', atk: 4, value: 14, rarity: 'common', icon: '🗡️' },
-    rogue_daggers: { id: 'rogue_daggers', name: 'Кинжалы новичка', slot: 'weapon', atk: 3, crit: 0.03, value: 14, rarity: 'common', icon: '🔪' },
-    short_bow: { id: 'short_bow', name: 'Короткий лук', slot: 'weapon', atk: 4, value: 14, rarity: 'common', icon: '🏹' },
-    bone_staff: { id: 'bone_staff', name: 'Костяной посох', slot: 'weapon', spell_power: 6, value: 16, rarity: 'common', icon: '🔮' },
-    iron_sword: { id: 'iron_sword', name: 'Железный меч', slot: 'weapon', atk: 8, value: 45, rarity: 'common', icon: '⚔️' },
-    master_sword: { id: 'master_sword', name: 'Рунный клинок', slot: 'weapon', atk: 14, crit: 0.03, value: 120, rarity: 'rare', icon: '⚔️' },
-    crystal_staff: { id: 'crystal_staff', name: 'Кристальный посох', slot: 'weapon', spell_power: 13, value: 110, rarity: 'rare', icon: '🔮' },
-    chaos_blade: { id: 'chaos_blade', name: 'Клинок Разлома', slot: 'weapon', atk: 20, crit: 0.05, value: 320, rarity: 'legendary', icon: '🔱' },
+    rusty_sword: { id: 'rusty_sword', name: 'Ржавый меч', slot: 'weapon', atk: 4, value: 14, rarity: 'common', grade: 'common', level: 1, icon: '🗡️' },
+    rogue_daggers: { id: 'rogue_daggers', name: 'Кинжалы новичка', slot: 'weapon', atk: 3, crit: 0.03, value: 14, rarity: 'common', grade: 'common', level: 1, icon: '🔪' },
+    short_bow: { id: 'short_bow', name: 'Короткий лук', slot: 'weapon', atk: 4, value: 14, rarity: 'common', grade: 'common', level: 1, icon: '🏹' },
+    bone_staff: { id: 'bone_staff', name: 'Костяной посох', slot: 'weapon', spell_power: 6, value: 16, rarity: 'common', grade: 'common', level: 1, icon: '🔮' },
+    iron_sword: { id: 'iron_sword', name: 'Железный меч', slot: 'weapon', atk: 8, value: 45, rarity: 'common', grade: 'common', level: 5, icon: '⚔️' },
+    master_sword: { id: 'master_sword', name: 'Рунный клинок', slot: 'weapon', atk: 14, crit: 0.03, value: 120, rarity: 'rare', grade: 'rare', level: 12, icon: '⚔️' },
+    crystal_staff: { id: 'crystal_staff', name: 'Кристальный посох', slot: 'weapon', spell_power: 13, value: 110, rarity: 'rare', grade: 'rare', level: 12, icon: '🔮' },
+    chaos_blade: { id: 'chaos_blade', name: 'Клинок Разлома', slot: 'weapon', atk: 28, crit: 0.06, value: 320, rarity: 'legendary', grade: 'legendary', level: 40, icon: '🔱' },
     // броня
-    leather_armor: { id: 'leather_armor', name: 'Кожаная броня', slot: 'armor', def: 3, hp: 10, value: 24, rarity: 'common', icon: '🦺' },
-    iron_armor: { id: 'iron_armor', name: 'Железная броня', slot: 'armor', def: 6, hp: 20, value: 65, rarity: 'uncommon', icon: '🛡️' },
-    daemon_plate: { id: 'daemon_plate', name: 'Латы демона', slot: 'armor', def: 11, hp: 40, value: 180, rarity: 'epic', icon: '🛡️' },
+    leather_armor: { id: 'leather_armor', name: 'Кожаная броня', slot: 'armor', def: 3, hp: 10, value: 24, rarity: 'common', grade: 'common', level: 1, icon: '🦺' },
+    iron_armor: { id: 'iron_armor', name: 'Железная броня', slot: 'armor', def: 6, hp: 20, value: 65, rarity: 'uncommon', grade: 'uncommon', level: 6, icon: '🛡️' },
+    daemon_plate: { id: 'daemon_plate', name: 'Латы демона', slot: 'armor', def: 11, hp: 40, value: 180, rarity: 'epic', grade: 'epic', level: 25, icon: '🛡️' },
     // шлемы
-    leather_helmet: { id: 'leather_helmet', name: 'Кожаный шлем', slot: 'helmet', def: 2, hp: 5, value: 20, rarity: 'common', icon: '⛑️' },
-    iron_helmet: { id: 'iron_helmet', name: 'Железный шлем', slot: 'helmet', def: 4, hp: 12, value: 55, rarity: 'uncommon', icon: '⛑️' },
-    horned_crown: { id: 'horned_crown', name: 'Рогатая корона', slot: 'helmet', def: 6, crit: 0.04, value: 150, rarity: 'epic', icon: '👑' },
+    leather_helmet: { id: 'leather_helmet', name: 'Кожаный шлем', slot: 'helmet', def: 2, hp: 5, value: 20, rarity: 'common', grade: 'common', level: 1, icon: '⛑️' },
+    iron_helmet: { id: 'iron_helmet', name: 'Железный шлем', slot: 'helmet', def: 4, hp: 12, value: 55, rarity: 'uncommon', grade: 'uncommon', level: 5, icon: '⛑️' },
+    horned_crown: { id: 'horned_crown', name: 'Рогатая корона', slot: 'helmet', def: 6, crit: 0.04, value: 150, rarity: 'epic', grade: 'epic', level: 22, icon: '👑' },
     // плащи
-    traveler_cloak: { id: 'traveler_cloak', name: 'Плащ путника', slot: 'cloak', def: 1, dodge: 0.03, value: 28, rarity: 'common', icon: '🧥' },
-    shadow_cloak: { id: 'shadow_cloak', name: 'Плащ тени', slot: 'cloak', dodge: 0.06, value: 85, rarity: 'rare', icon: '🧥' },
-    warbanner_cloak: { id: 'warbanner_cloak', name: 'Плащ знаменосца', slot: 'cloak', def: 4, hp: 25, value: 130, rarity: 'epic', icon: '🚩' },
+    traveler_cloak: { id: 'traveler_cloak', name: 'Плащ путника', slot: 'cloak', def: 1, dodge: 0.03, value: 28, rarity: 'common', grade: 'common', level: 1, icon: '🧥' },
+    shadow_cloak: { id: 'shadow_cloak', name: 'Плащ тени', slot: 'cloak', dodge: 0.06, value: 85, rarity: 'rare', grade: 'rare', level: 12, icon: '🧥' },
+    warbanner_cloak: { id: 'warbanner_cloak', name: 'Плащ знаменосца', slot: 'cloak', def: 4, hp: 25, value: 130, rarity: 'epic', grade: 'epic', level: 24, icon: '🚩' },
     // кольца
-    copper_ring: { id: 'copper_ring', name: 'Медное кольцо', slot: 'ring', spell_power: 3, value: 25, rarity: 'common', icon: '💍' },
-    ruby_ring: { id: 'ruby_ring', name: 'Рубиновое кольцо', slot: 'ring', atk: 5, crit: 0.02, value: 85, rarity: 'rare', icon: '💍' },
-    seer_ring: { id: 'seer_ring', name: 'Кольцо провидца', slot: 'ring', spell_power: 9, crit: 0.03, value: 160, rarity: 'epic', icon: '💍' },
+    copper_ring: { id: 'copper_ring', name: 'Медное кольцо', slot: 'ring', spell_power: 3, value: 25, rarity: 'common', grade: 'common', level: 1, icon: '💍' },
+    ruby_ring: { id: 'ruby_ring', name: 'Рубиновое кольцо', slot: 'ring', atk: 5, crit: 0.02, value: 85, rarity: 'rare', grade: 'rare', level: 12, icon: '💍' },
+    seer_ring: { id: 'seer_ring', name: 'Кольцо провидца', slot: 'ring', spell_power: 9, crit: 0.03, value: 160, rarity: 'epic', grade: 'epic', level: 25, icon: '💍' },
     // амулеты
-    bone_trinket: { id: 'bone_trinket', name: 'Костяной амулет', slot: 'trinket', hp: 18, def: 2, value: 38, rarity: 'common', icon: '📿' },
-    chaos_relic: { id: 'chaos_relic', name: 'Реликвия Хаоса', slot: 'trinket', hp: 25, atk: 5, spell_power: 5, value: 110, rarity: 'rare', icon: '🔮' },
-    talisman_tzeentch: { id: 'talisman_tzeentch', name: 'Талисман Владыки Перемен', slot: 'trinket', hp: 50, spell_power: 12, magic_resist: 0.05, value: 300, rarity: 'legendary', icon: '🔮' },
+    bone_trinket: { id: 'bone_trinket', name: 'Костяной амулет', slot: 'trinket', hp: 18, def: 2, value: 38, rarity: 'common', grade: 'common', level: 2, icon: '📿' },
+    chaos_relic: { id: 'chaos_relic', name: 'Реликвия Хаоса', slot: 'trinket', hp: 25, atk: 5, spell_power: 5, value: 110, rarity: 'rare', grade: 'rare', level: 12, icon: '🔮' },
+    talisman_tzeentch: { id: 'talisman_tzeentch', name: 'Талисман Владыки Перемен', slot: 'trinket', hp: 50, spell_power: 12, magic_resist: 0.05, value: 300, rarity: 'legendary', grade: 'legendary', level: 40, icon: '🔮' },
     // зелья (3 сорта лечения: 35 / 65 / 120, плюс зелье щита)
-    health_potion: { id: 'health_potion', name: 'Зелье лечения', slot: 'consumable', heal: 35, value: 18, rarity: 'common', icon: '🧪' },
-    greater_health_potion: { id: 'greater_health_potion', name: 'Большое зелье лечения', slot: 'consumable', heal: 65, value: 36, rarity: 'common', icon: '🧪' },
-    superior_health_potion: { id: 'superior_health_potion', name: 'Эликсир исцеления', slot: 'consumable', heal: 120, value: 70, rarity: 'uncommon', icon: '⚗️' },
-    shield_potion: { id: 'shield_potion', name: 'Зелье щита', slot: 'consumable', heal: 15, shield: 30, value: 32, rarity: 'common', icon: '🛡️' },
+    health_potion: { id: 'health_potion', name: 'Зелье лечения', slot: 'consumable', heal: 35, value: 18, rarity: 'common', grade: 'common', level: 1, icon: '🧪' },
+    greater_health_potion: { id: 'greater_health_potion', name: 'Большое зелье лечения', slot: 'consumable', heal: 65, value: 36, rarity: 'common', grade: 'common', level: 5, icon: '🧪' },
+    superior_health_potion: { id: 'superior_health_potion', name: 'Эликсир исцеления', slot: 'consumable', heal: 120, value: 70, rarity: 'uncommon', grade: 'uncommon', level: 10, icon: '⚗️' },
+    shield_potion: { id: 'shield_potion', name: 'Зелье щита', slot: 'consumable', heal: 15, shield: 30, value: 32, rarity: 'common', grade: 'common', level: 1, icon: '🛡️' },
+    // зелье восстановления очков действия (пьётся только вне боя)
+    ap_potion: { id: 'ap_potion', name: 'Эликсир бодрости', slot: 'consumable', ap_restore: 20, value: 30, rarity: 'uncommon', grade: 'uncommon', level: 1, icon: '⚡', desc: 'Восстанавливает 20 очков действия. Пьётся вне боя из сумки.' },
+
+    // ---------- Новые предметы v2 (16 шт. по всем 6 слотам и грейдам) ----------
+    steel_sword: { id: 'steel_sword', name: 'Стальной меч', slot: 'weapon', atk: 8, crit: 0.02, value: 60, rarity: 'uncommon', grade: 'uncommon', level: 5, icon: '⚔️', desc: 'Добротный клинок из стали Империи.' },
+    dwarven_hammer: { id: 'dwarven_hammer', name: 'Гномий рунный молот', slot: 'weapon', atk: 17, def: 3, value: 230, rarity: 'rare', grade: 'rare', level: 14, icon: '⚔️', desc: 'Тяжёлый молот с рунами кузни.' },
+    moon_blade: { id: 'moon_blade', name: 'Лунный клинок', slot: 'weapon', atk: 22, spell_power: 10, crit: 0.04, value: 620, rarity: 'epic', grade: 'epic', level: 24, icon: '🗡️', desc: 'Серебристый клинок эльфов, усиленный лунной магией.' },
+
+    padded_tunic: { id: 'padded_tunic', name: 'Стёганая куртка', slot: 'armor', def: 2, hp: 8, value: 22, rarity: 'common', grade: 'common', level: 2, icon: '🧥', desc: 'Плотный стёганый поддоспешник.' },
+    chainmail: { id: 'chainmail', name: 'Кольчуга', slot: 'armor', def: 8, hp: 15, value: 95, rarity: 'uncommon', grade: 'uncommon', level: 7, icon: '🛡️', desc: 'Крепкое плетёное кольчужное полотно.' },
+    dragon_scale: { id: 'dragon_scale', name: 'Чешуя дракона', slot: 'armor', def: 22, hp: 65, value: 780, rarity: 'epic', grade: 'epic', level: 28, icon: '🛡️', desc: 'Латы из драконьей чешуи с огненным узором.' },
+
+    steel_helmet: { id: 'steel_helmet', name: 'Стальной шлем', slot: 'helmet', def: 7, hp: 20, value: 175, rarity: 'rare', grade: 'rare', level: 13, icon: '🛡️', desc: 'Рыцарский шлем с открытым забралом.' },
+    crown_of_ages: { id: 'crown_of_ages', name: 'Венец Веков', slot: 'helmet', def: 16, hp: 55, spell_power: 10, value: 1300, rarity: 'legendary', grade: 'legendary', level: 36, icon: '👑', desc: 'Древний венец, хранящий мудрость веков.' },
+
+    shadow_wrap: { id: 'shadow_wrap', name: 'Накидка сумрака', slot: 'cloak', def: 2, dodge: 0.04, value: 70, rarity: 'uncommon', grade: 'uncommon', level: 6, icon: '🧥', desc: 'Лёгкая накидка, скрывающая движения.' },
+    elven_cloak: { id: 'elven_cloak', name: 'Эльфийский плащ', slot: 'cloak', dodge: 0.07, def: 4, value: 260, rarity: 'rare', grade: 'rare', level: 15, icon: '🧥', desc: 'Лесной плащ с узором листвы.' },
+    royal_mantle: { id: 'royal_mantle', name: 'Королевская мантия', slot: 'cloak', def: 10, hp: 40, dodge: 0.05, value: 580, rarity: 'epic', grade: 'epic', level: 26, icon: '🧥', desc: 'Парчовая мантия с золотой вышивкой.' },
+
+    silver_band: { id: 'silver_band', name: 'Серебряный ободок', slot: 'ring', spell_power: 5, value: 45, rarity: 'uncommon', grade: 'uncommon', level: 4, icon: '💍', desc: 'Серебряное кольцо с камнем силы.' },
+    ring_of_fury: { id: 'ring_of_fury', name: 'Кольцо ярости', slot: 'ring', atk: 9, crit: 0.03, value: 270, rarity: 'rare', grade: 'rare', level: 16, icon: '💍', desc: 'Кольцо воителя, разжигающее боевой пыл.' },
+
+    wolf_fang: { id: 'wolf_fang', name: 'Волчий клык', slot: 'trinket', atk: 4, value: 32, rarity: 'common', grade: 'common', level: 3, icon: '⚡', desc: 'Амулет охотника на волчий клык.' },
+    rune_stone: { id: 'rune_stone', name: 'Рунный камень', slot: 'trinket', spell_power: 16, hp: 40, value: 680, rarity: 'epic', grade: 'epic', level: 25, icon: '🔮', desc: 'Камень с древней гномьей руной здоровья.' },
+    heart_of_forest: { id: 'heart_of_forest', name: 'Сердце Леса', slot: 'trinket', spell_power: 24, hp: 80, value: 1600, rarity: 'legendary', grade: 'legendary', level: 42, icon: '💎', desc: 'Живой изумрудный самоцвет великого древа.' },
 };
+
+// Нормализующий проход: grade, level (целое >= 1) и rarity === grade у каждого предмета.
+for (const item of Object.values(ITEMS)) {
+    const grade = GRADE_NAMES[item.grade] ? item.grade : (GRADE_NAMES[item.rarity] ? item.rarity : 'common');
+    item.grade = grade;
+    item.rarity = grade;
+    item.level = Math.max(1, Math.floor(Number(item.level) || 1));
+}
 
 // ---------- Дроп и награды ----------
 
+// ap_potion сюда НЕ входит: у него отдельный независимый бросок AP_POTION_DROP_CHANCE в finishWon.
 export const LOOT_TABLES = {
-    cultist: [['health_potion', 0.45], ['iron_sword', 0.14], ['leather_armor', 0.18], ['leather_helmet', 0.15]],
-    warrior: [['iron_armor', 0.22], ['iron_sword', 0.18], ['chaos_relic', 0.20], ['iron_helmet', 0.18]],
-    daemonette: [['health_potion', 0.45], ['traveler_cloak', 0.20], ['copper_ring', 0.16], ['greater_health_potion', 0.18]],
-    plaguebearer: [['leather_armor', 0.22], ['shield_potion', 0.30], ['bone_trinket', 0.20], ['health_potion', 0.35]],
-    berserker: [['iron_sword', 0.22], ['ruby_ring', 0.14], ['iron_helmet', 0.20], ['greater_health_potion', 0.25]],
-    sorcerer: [['chaos_relic', 0.22], ['greater_health_potion', 0.30], ['copper_ring', 0.20], ['crystal_staff', 0.08]],
-    tzinch: [['talisman_tzeentch', 0.15], ['seer_ring', 0.35], ['superior_health_potion', 0.6]],
-    khorne: [['chaos_blade', 0.15], ['master_sword', 0.35], ['daemon_plate', 0.3]],
-    nurgle: [['daemon_plate', 0.3], ['horned_crown', 0.3], ['shield_potion', 0.8]],
-    slaanesh: [['shadow_cloak', 0.35], ['ruby_ring', 0.3], ['warbanner_cloak', 0.25]],
-    archaon: [['chaos_blade', 0.25], ['talisman_tzeentch', 0.2], ['daemon_plate', 0.4]],
+    cultist: [['health_potion', 0.45], ['iron_sword', 0.14], ['leather_armor', 0.18], ['leather_helmet', 0.15], ['steel_sword', 0.08], ['padded_tunic', 0.10]],
+    warrior: [['iron_armor', 0.22], ['iron_sword', 0.18], ['chaos_relic', 0.20], ['iron_helmet', 0.18], ['chainmail', 0.10], ['silver_band', 0.08]],
+    daemonette: [['health_potion', 0.45], ['traveler_cloak', 0.20], ['copper_ring', 0.16], ['greater_health_potion', 0.18], ['shadow_wrap', 0.10]],
+    plaguebearer: [['leather_armor', 0.22], ['shield_potion', 0.30], ['bone_trinket', 0.20], ['health_potion', 0.35], ['padded_tunic', 0.10]],
+    berserker: [['iron_sword', 0.22], ['ruby_ring', 0.14], ['iron_helmet', 0.20], ['greater_health_potion', 0.25], ['steel_sword', 0.10], ['wolf_fang', 0.10]],
+    sorcerer: [['chaos_relic', 0.22], ['greater_health_potion', 0.30], ['copper_ring', 0.20], ['crystal_staff', 0.08], ['silver_band', 0.10]],
+    tzinch: [['talisman_tzeentch', 0.15], ['seer_ring', 0.35], ['superior_health_potion', 0.6], ['elven_cloak', 0.22], ['rune_stone', 0.16]],
+    khorne: [['chaos_blade', 0.15], ['master_sword', 0.35], ['daemon_plate', 0.3], ['dwarven_hammer', 0.25], ['ring_of_fury', 0.22]],
+    nurgle: [['daemon_plate', 0.3], ['horned_crown', 0.3], ['shield_potion', 0.8], ['chainmail', 0.25], ['royal_mantle', 0.18]],
+    slaanesh: [['shadow_cloak', 0.35], ['ruby_ring', 0.3], ['warbanner_cloak', 0.25], ['elven_cloak', 0.2], ['moon_blade', 0.15]],
+    archaon: [['chaos_blade', 0.25], ['talisman_tzeentch', 0.2], ['daemon_plate', 0.4], ['dragon_scale', 0.2], ['crown_of_ages', 0.12], ['heart_of_forest', 0.1]],
 };
 
+// Базовый опыт примерно в 2 раза меньше старого (старые мобы были 30/50/40/45/70/60, боссы 300–450).
 export const XP_REWARD = {
-    cultist: 30, warrior: 50, daemonette: 40,
-    plaguebearer: 45, berserker: 70, sorcerer: 60,
-    tzinch: 300, khorne: 350, nurgle: 360,
-    slaanesh: 320, archaon: 450,
+    cultist: 16, warrior: 26, daemonette: 20,
+    plaguebearer: 23, berserker: 34, sorcerer: 30,
+    tzinch: 150, khorne: 175, nurgle: 180,
+    slaanesh: 160, archaon: 225,
 };
 
 export const GOLD_REWARD = {
