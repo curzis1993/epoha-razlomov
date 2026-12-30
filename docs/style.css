@@ -1328,3 +1328,287 @@ button:disabled { cursor: not-allowed; }
   .nav-btn { flex: 0 0 74px; }
   .nav-label { font-size: 10.5px !important; }
 }
+
+
+/* ============================================================
+   CONTRACT V2 — Испытание врага, ОД боя, ростер, грейды и прокачка
+   ============================================================ */
+
+/* Пульт выбора уровня врага — единый тёмно-золотой блок */
+.trial-box {
+  background: linear-gradient(180deg, rgba(38, 30, 14, 0.78), rgba(20, 19, 16, 0.86));
+  border: 1px solid rgba(200, 162, 74, 0.42);
+  border-radius: 11px;
+  padding: 8px 10px 7px;
+  box-shadow: inset 0 1px 0 rgba(255, 236, 180, 0.05), 0 3px 12px rgba(0, 0, 0, 0.22);
+}
+.trial-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.trial-title { font-size: 12.5px; font-weight: 800; color: var(--gold-bright); letter-spacing: 0.02em; }
+.trial-lvl-badge {
+  font-size: 11px; font-weight: 800; color: #1a1408;
+  background: linear-gradient(180deg, #e8c66a, #c99b35);
+  padding: 1px 7px; border-radius: 6px; white-space: nowrap;
+}
+.trial-stepper { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.step-btn { width: 38px; min-width: 38px; min-height: 36px; padding: 0; font-size: 19px; font-weight: 800; border-radius: 9px; flex-shrink: 0; }
+.enemy-lvl-input {
+  width: 56px; min-height: 36px; height: 36px; padding: 2px 4px;
+  border-radius: 8px; border: 1px solid rgba(229, 195, 107, 0.55);
+  background: rgba(11, 16, 27, 0.92); color: #fde68a;
+  font-size: 16px; font-weight: 800; text-align: center; outline: none;
+  -moz-appearance: textfield; appearance: textfield;
+}
+.enemy-lvl-input::-webkit-outer-spin-button,
+.enemy-lvl-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.enemy-lvl-input:focus { border-color: var(--gold-bright); box-shadow: 0 0 0 2px rgba(229, 195, 107, 0.25); }
+.trial-stepper-hint { margin-left: auto; font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.trial-stepper-hint b { color: var(--gold-bright); }
+
+.lvl-presets { display: flex; gap: 5px; margin-top: 6px; }
+.lvl-chip {
+  flex: 1; min-width: 0; min-height: 32px; padding: 3px 5px;
+  border-radius: 8px; border: 1px solid rgba(200, 162, 74, 0.26);
+  background: rgba(29, 42, 66, 0.86); color: #cbd5e1;
+  font-size: 11.5px; font-weight: 700; line-height: 1.15;
+}
+.lvl-chip:hover { border-color: rgba(229, 195, 107, 0.6); color: #fde68a; }
+.lvl-chip.active {
+  border-color: var(--gold-bright); color: #fde68a;
+  background: rgba(200, 162, 74, 0.24);
+  box-shadow: 0 0 0 1px rgba(229, 195, 107, 0.25);
+}
+
+.enemy-lvl-range {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 24px; margin: 3px 0 1px; padding: 0;
+  background-color: transparent;
+  background-image: linear-gradient(90deg, #d9b455 var(--range-pct, 50%), rgba(43, 59, 88, 0.9) var(--range-pct, 50%));
+  background-size: 100% 5px; background-repeat: no-repeat; background-position: center;
+  border-radius: 99px; outline: none; cursor: pointer; display: block;
+}
+.enemy-lvl-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 17px; height: 17px; border-radius: 50%;
+  background: linear-gradient(180deg, #f5d98b, #c99b35);
+  border: 2px solid #fff3c4; box-shadow: 0 0 8px rgba(229, 195, 107, 0.6);
+}
+.enemy-lvl-range::-moz-range-thumb {
+  width: 15px; height: 15px; border-radius: 50%;
+  background: linear-gradient(180deg, #f5d98b, #c99b35);
+  border: 2px solid #fff3c4; box-shadow: 0 0 8px rgba(229, 195, 107, 0.6);
+}
+.trial-legend { font-size: 10.8px; line-height: 1.34; color: #cdbf97; margin-top: 2px; }
+
+/* Цены боя в ОД и причины недоступности */
+.cost-ap { color: var(--ap); font-weight: 800; white-space: nowrap; }
+.btn-primary .cost-ap { color: #4a2c05; }
+.btn-danger-ish .cost-ap, .btn-elite .cost-ap { color: #fde047; }
+.btn-boss { flex-wrap: wrap; }
+.boss-cost { color: #fbbf24; font-weight: 800; margin-left: auto; white-space: nowrap; font-size: 12px; }
+.boss-block { margin-top: 1px; }
+.fight-grid .btn { padding: 7px 7px; font-size: 12.5px; flex-wrap: wrap; gap: 3px; }
+.fight-reasons {
+  font-size: 11.5px; color: #fecaca; line-height: 1.3; text-align: center;
+  background: rgba(127, 29, 29, 0.22); border: 1px solid rgba(248, 113, 113, 0.22);
+  border-radius: 7px; padding: 4px 7px;
+}
+.here-line { font-size: 11.5px; color: #86efac; margin: 1px 0 4px; }
+.here-badge-safe { color: #fde68a; font-size: 11.5px; padding: 2px 4px 4px; }
+
+/* Кнопка эликсира ОД */
+.btn-ap {
+  background: linear-gradient(180deg, rgba(99, 65, 13, 0.95), rgba(61, 41, 9, 0.96));
+  border-color: rgba(251, 191, 36, 0.6); color: #fde68a;
+  box-shadow: 0 3px 12px rgba(251, 191, 36, 0.14);
+}
+.btn-ap:hover:not(:disabled) { border-color: #fbbf24; color: #fef3c7; }
+.quick-potion-wrap { display: flex; width: 100%; }
+.btn-ap-quick { width: 100%; min-height: 40px; font-size: 12.5px; padding: 7px 10px; }
+
+/* Плашки грейдов */
+.grade-tag {
+  display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700;
+  line-height: 1.3; padding: 1px 6px; border-radius: 5px; border: 1px solid transparent; white-space: nowrap;
+}
+.grade-tag-mini { font-size: 10px; padding: 0 5px; }
+.grade-tag.rarity-common { color: #d3dce6; background: rgba(184, 196, 208, 0.12); border-color: rgba(184, 196, 208, 0.35); }
+.grade-tag.rarity-uncommon { color: #86efac; background: rgba(102, 187, 106, 0.14); border-color: rgba(102, 187, 106, 0.38); }
+.grade-tag.rarity-rare { color: #7cc4fa; background: rgba(66, 165, 245, 0.14); border-color: rgba(66, 165, 245, 0.4); }
+.grade-tag.rarity-epic { color: #d896f3; background: rgba(171, 71, 188, 0.15); border-color: rgba(171, 71, 188, 0.42); }
+.grade-tag.rarity-legendary { color: #ffc069; background: rgba(255, 167, 38, 0.15); border-color: rgba(255, 167, 38, 0.45); }
+
+/* Анкета: управление персонажами */
+.char-manage-block { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.char-manage-block .btn { width: 100%; }
+
+/* Инвентарь: уровень вещи, грейд, прокачка */
+.es-label-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.es-item .rarity-text { min-width: 0; overflow-wrap: break-word; }
+.es-lvl { font-size: 11px; color: #e7d49a; font-weight: 600; margin: 1px 0 2px; }
+.es-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; margin-top: 5px; }
+.es-actions .unequip-btn { flex: 0 0 auto; }
+.es-actions .enhance-box { flex: 1 1 112px; min-width: 0; }
+.es-actions .enhance-btn { width: 100%; font-size: 11px; line-height: 1.15; padding: 4px 6px; min-height: 32px; white-space: normal; }
+.enhance-box { display: inline-flex; flex-direction: column; align-items: stretch; max-width: 100%; }
+.id-actions .enhance-box { flex: 1 1 185px; }
+.id-actions .enhance-btn { min-height: 38px; }
+.upgrade-note { font-size: 10.5px; color: #fca5a5; margin-top: 3px; line-height: 1.22; text-align: center; }
+.upgrade-note-dim { color: var(--text-dim); }
+.id-meta-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.id-lvl-line { font-size: 12.5px; color: #fde68a; font-weight: 700; margin-top: 7px; }
+.item-desc-text { font-size: 12px; color: var(--text-dim); margin-top: 4px; line-height: 1.35; }
+.bag-lvl { font-size: 10.5px; color: #d8c184; margin-top: 1px; }
+.bi-name { overflow-wrap: break-word; }
+
+/* Ростер «Мои герои» */
+.roster-modal { max-height: 90dvh; }
+.modal-body-roster {
+  display: flex; flex-direction: column; overflow: hidden;
+  flex: 1 1 auto; min-height: 0; padding-bottom: 12px;
+}
+.roster-list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: 1fr; gap: 8px; align-content: start;
+  padding-right: 3px; -webkit-overflow-scrolling: touch;
+}
+.roster-list::-webkit-scrollbar { width: 5px; }
+.roster-list::-webkit-scrollbar-thumb { background: rgba(200, 162, 74, 0.45); border-radius: 4px; }
+.roster-card {
+  padding: 10px 11px; display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid rgba(76, 99, 138, 0.45);
+  background: linear-gradient(180deg, rgba(29, 42, 66, 0.82), rgba(20, 29, 48, 0.88));
+}
+.roster-card.is-active {
+  border-color: rgba(229, 195, 107, 0.78);
+  box-shadow: 0 0 0 1px rgba(229, 195, 107, 0.32), 0 0 18px rgba(229, 195, 107, 0.12);
+  background: linear-gradient(160deg, rgba(58, 46, 20, 0.48), rgba(29, 42, 66, 0.88));
+}
+.rc-top { display: flex; align-items: flex-start; gap: 10px; }
+.rc-avatar {
+  position: relative; width: 46px; height: 46px; flex-shrink: 0;
+  border-radius: 11px; background: rgba(11, 16, 27, 0.68);
+  border: 1px solid rgba(229, 195, 107, 0.3);
+  display: flex; align-items: center; justify-content: center;
+}
+.rc-cls-ico { font-size: 24px; line-height: 1; }
+.rc-race-ico {
+  position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px;
+  border-radius: 50%; background: #131c2e; border: 1px solid rgba(200, 162, 74, 0.5);
+  font-size: 12px; display: flex; align-items: center; justify-content: center; line-height: 1;
+}
+.rc-main { flex: 1; min-width: 0; }
+.rc-name-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.rc-name { font-size: 14.5px; font-weight: 800; color: var(--text); overflow-wrap: break-word; }
+.rc-lvl-badge {
+  font-size: 10.5px; font-weight: 800; color: #1a1408;
+  background: linear-gradient(180deg, #e8c66a, #c99b35); padding: 1px 6px; border-radius: 5px; white-space: nowrap;
+}
+.rc-lineage { font-size: 11.5px; color: #dbe4f0; margin-top: 2px; line-height: 1.32; }
+.rc-region { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+.roster-del-btn {
+  flex-shrink: 0; width: 36px; height: 36px; border-radius: 9px; padding: 0;
+  border: 1px solid rgba(248, 113, 113, 0.3); background: rgba(127, 29, 29, 0.2);
+  color: #fca5a5; font-size: 15px; display: flex; align-items: center; justify-content: center;
+}
+.roster-del-btn:hover { background: rgba(153, 27, 27, 0.45); border-color: #f87171; }
+.rc-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(76, 99, 138, 0.22); }
+.rc-hp { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #cbd5e1; }
+.rc-hp-bar { width: 62px; height: 6px; background: rgba(8, 12, 22, 0.85); border-radius: 99px; overflow: hidden; display: inline-block; }
+.rc-hp-fill { display: block; height: 100%; background: linear-gradient(90deg, #16a34a, #4ade80); }
+.rc-hp-text { white-space: nowrap; }
+.rc-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.rc-actions .btn { min-height: 36px; padding: 5px 10px; font-size: 12px; }
+.roster-active-badge {
+  font-size: 11px; font-weight: 800; color: #fde68a; white-space: nowrap;
+  background: rgba(229, 195, 107, 0.18); border: 1px solid rgba(229, 195, 107, 0.45);
+  padding: 3px 8px; border-radius: 999px;
+}
+.roster-footer {
+  flex-shrink: 0; padding-top: 10px; margin-top: 10px;
+  border-top: 1px solid rgba(200, 162, 74, 0.28); background: rgba(19, 28, 46, 0.98);
+}
+.roster-create-btn { min-height: 50px; font-size: 15px; }
+.roster-limit-note { font-size: 12px; color: #fca5a5; text-align: center; margin-top: 6px; line-height: 1.35; }
+.roster-foot-hint { text-align: center; margin-top: 5px; font-size: 11.5px; }
+.roster-empty { grid-column: 1 / -1; }
+.roster-create-note { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+
+/* Магазин: секции и метаданные */
+.shop-section-title { font-size: 14px; font-weight: 800; color: var(--gold-bright); margin: 2px 0 8px; }
+.shop-potions-title { margin-top: 16px; padding-top: 10px; border-top: 1px solid rgba(200, 162, 74, 0.22); }
+.shop-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+.shop-lvl { font-size: 11px; color: #e7d49a; font-weight: 600; }
+.shop-desc { font-size: 11.5px; color: var(--text-dim); margin-top: 3px; line-height: 1.3; }
+.shop-card { align-items: flex-start; }
+.shop-icon { margin-top: 2px; }
+
+/* Арена */
+.arena-level-box { text-align: left; margin: 12px 0 10px; }
+.arena-ap-note { font-size: 12.5px; }
+.arena-card .btn-big .cost-ap { color: #4a2c05; }
+
+/* Итоги боя v2 */
+.result-enemy-lvl { font-size: 12px; color: #e7d49a; margin: -2px 0 6px; font-weight: 600; }
+.ap-spent-text { color: #fbbf24; font-weight: 800; }
+.xp-zero-text { color: #fca5a5; font-weight: 800; }
+.xp-note-warn {
+  margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+  background: rgba(248, 113, 113, 0.14); border: 1px solid rgba(248, 113, 113, 0.42);
+  color: #fecaca; font-size: 12.5px; font-weight: 600; line-height: 1.35; text-align: left;
+}
+.xp-bonus-gold {
+  margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+  background: rgba(229, 195, 107, 0.16); border: 1px solid rgba(229, 195, 107, 0.52);
+  color: #fde68a; font-size: 13px; font-weight: 700; text-align: center;
+}
+.loot-item-ap {
+  background: rgba(74, 222, 128, 0.1); border: 1px solid rgba(229, 195, 107, 0.38);
+  border-radius: 7px; padding: 4px 8px; margin-top: 5px; color: #d9f99d; font-weight: 700;
+}
+.loot-tag-ap {
+  display: inline-block; font-size: 10px; font-weight: 800;
+  background: #fbbf24; color: #1a1408; border-radius: 4px; padding: 0 5px; margin-left: 4px; vertical-align: 1px;
+}
+.help-grades { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+
+@media (max-width: 899px), (max-aspect-ratio: 3/4) {
+  .region-card { max-height: 41dvh; padding: 9px 10px; }
+  .region-desc { -webkit-line-clamp: 1; margin: 2px 0 4px; }
+  .region-pills { margin-bottom: 2px; padding-bottom: 4px; }
+  .enemy-chips { margin-bottom: 4px; }
+  .modal-body-roster { padding: 10px 10px calc(10px + var(--safe-bottom)); }
+  .rc-actions { width: 100%; margin-left: 0; justify-content: flex-start; }
+  .roster-card.is-active .rc-actions { justify-content: flex-start; }
+}
+
+@media (min-width: 900px) and (min-aspect-ratio: 3/4) {
+  .roster-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .char-manage-block { flex-direction: row; flex-wrap: wrap; }
+  .char-manage-block .btn { flex: 1 1 240px; width: auto; }
+  .trial-box { padding: 9px 12px 8px; }
+  .lvl-chip { min-height: 34px; font-size: 12px; }
+}
+
+
+/* V2 точечная доводка по результатам визуальной проверки */
+.id-actions { align-items: flex-start; }
+.id-actions .enhance-box { flex: 1 1 150px; }
+.id-actions .btn { white-space: nowrap; }
+.trial-box .fight-grid { margin-top: 7px; }
+.roster-del-btn svg { display: block; margin: auto; pointer-events: none; }
+.rc-hp-bar { width: 84px; }
+.region-pills { scrollbar-width: none; }
+.region-pills::-webkit-scrollbar { display: none; }
+.result-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); padding-top: 6px; }
+
+@media (max-width: 899px), (max-aspect-ratio: 3/4) {
+  .region-card { max-height: 44dvh; }
+  .trial-box { padding: 7px 9px 6px; }
+  .trial-box .step-btn { min-height: 34px; height: 34px; }
+  .trial-box .enemy-lvl-input { min-height: 34px; height: 34px; }
+  .trial-box .lvl-chip { min-height: 30px; }
+  .trial-box .enemy-lvl-range { height: 20px; margin: 2px 0 0; }
+  .trial-box .fight-grid { margin-top: 6px; }
+  .trial-box .fight-grid .btn { min-height: 42px; font-size: 12px; }
+  .trial-legend { font-size: 10.4px; line-height: 1.3; margin-top: 5px; }
+}
